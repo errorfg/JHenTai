@@ -16,6 +16,7 @@ import io.flutter.plugins.GeneratedPluginRegistrant
 class MainActivity : FlutterFragmentActivity() {
     private var interceptVolumeEvent = false
     private lateinit var volumeMethodChannel: MethodChannel
+    private lateinit var screenOrientationChannel: MethodChannel
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         GeneratedPluginRegistrant.registerWith(flutterEngine)
@@ -32,6 +33,25 @@ class MainActivity : FlutterFragmentActivity() {
                     interceptVolumeEvent = value
                 }
                 result.success(null)
+            } else {
+                result.notImplemented()
+            }
+        }
+
+        // The way up the screen is shown (rotation_suggestion.dart). The
+        // display's rotation counts the quarter turns the picture is turned
+        // clockwise from the device's natural way up, to stay upright on a
+        // device turned as many counterclockwise; the accelerometer's axes
+        // are those of the natural way up too.
+        screenOrientationChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "jhentai/screen_orientation"
+        )
+        screenOrientationChannel.setMethodCallHandler { call, result ->
+            if (call.method == "get") {
+                @Suppress("DEPRECATION")
+                val rotation = windowManager.defaultDisplay.rotation
+                result.success(mapOf("pad" to false, "shownTurns" to (4 - rotation) % 4))
             } else {
                 result.notImplemented()
             }
@@ -70,6 +90,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onDestroy() {
         volumeMethodChannel.setMethodCallHandler(null)
+        screenOrientationChannel.setMethodCallHandler(null)
         super.onDestroy()
     }
 }

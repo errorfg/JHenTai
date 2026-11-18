@@ -40,7 +40,12 @@ export default class ScreenOrientationPlugin implements FlutterPlugin, MethodCal
     const state = new Map<string, Object>();
     // the screen itself turns; the interface is not turned within the window
     state.set('pad', false);
-    state.set('sensorTurns', this.sensorTurns());
+    const sensorTurns = this.sensorTurns();
+    state.set('sensorTurns', sensorTurns);
+    const shownTurns = this.shownTurns(sensorTurns !== 0);
+    if (shownTurns >= 0) {
+      state.set('shownTurns', shownTurns);
+    }
     result.success(state);
   }
 
@@ -54,6 +59,25 @@ export default class ScreenOrientationPlugin implements FlutterPlugin, MethodCal
       return display.getFoldStatus() === display.FoldStatus.FOLD_STATUS_EXPANDED_WITH_SECOND_EXPANDED ? 1 : 0;
     } catch (e) {
       return 0;
+    }
+  }
+
+  // Clockwise quarter turns of the device, on the sensor's axes, at which
+  // the screen as shown now is upright; -1 when unknown. The display's
+  // rotation counts from the way up the system takes for the device's own,
+  // which has the sensor's top up in both shapes: the folded phone's
+  // portrait, the unfolded tri-fold's landscape. On the unfolded tri-fold it
+  // counts the device's clockwise turns (measured on a Mate XT: turned
+  // clockwise, x of the accelerometer near -9.8, the system shows rotation
+  // 1); on a portrait device the counterclockwise ones, as Android does
+  // (window.Orientation.LANDSCAPE, rotation 1, is upright with the device's
+  // top to the left).
+  private shownTurns(fullyUnfolded: boolean): number {
+    try {
+      const rotation = display.getDefaultDisplaySync().rotation;
+      return fullyUnfolded ? rotation : (4 - rotation) % 4;
+    } catch (e) {
+      return -1;
     }
   }
 }

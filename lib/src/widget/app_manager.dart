@@ -77,6 +77,10 @@ class _AppManagerState extends State<AppManager> with WidgetsBindingObserver {
 
   late final Worker _rotationSettingListener;
 
+  /// Clockwise quarter turns that show the rotation button upright to the
+  /// holder of the device, as of its last offer (kept while it fades out).
+  int _rotationFABTurns = 0;
+
   @override
   void initState() {
     super.initState();
@@ -179,11 +183,7 @@ class _AppManagerState extends State<AppManager> with WidgetsBindingObserver {
             child: Stack(
               children: [
                 child,
-                Positioned(
-                  left: 16,
-                  bottom: media.padding.bottom + 16,
-                  child: _buildRotationFAB(),
-                ),
+                _buildRotationFAB(media.padding),
               ],
             ),
           ),
@@ -204,33 +204,49 @@ class _AppManagerState extends State<AppManager> with WidgetsBindingObserver {
   }
 
   /// Shown for a while when the device is turned another way than the
-  /// screen: tapped, the screen turns to the device's way up.
-  Widget _buildRotationFAB() {
+  /// screen: tapped, the screen turns to the device's way up. It comes up
+  /// where the holder of the device has their lower left, upright to them:
+  /// the screen is still shown the other way up. [padding] is the system's
+  /// bars on the interface.
+  Widget _buildRotationFAB(EdgeInsets padding) {
     return Obx(() {
       final HeldOrientation? offer = rotationSuggester.offer.value;
       final HeldOrientation? shownOffer = offer ?? rotationSuggester.lastOffer;
       final bool toPortrait = shownOffer == HeldOrientation.portraitUp || shownOffer == HeldOrientation.portraitDown;
-      return IgnorePointer(
-        ignoring: offer == null,
-        child: AnimatedOpacity(
-          opacity: offer == null ? 0 : 1,
-          duration: const Duration(milliseconds: 200),
-          child: SizedBox(
-            width: 40,
-            height: 40,
-            child: FloatingActionButton(
-              key: const Key('rotationFAB'),
-              heroTag: 'rotationFAB',
-              onPressed: offer == null ? null : () => _rotateTo(offer),
-              backgroundColor: Theme.of(context).colorScheme.primaryContainer.withOpacity(0.8),
-              elevation: 2,
-              // Named by its icon: above the navigator, there is no overlay
-              // for a tooltip.
-              child: Icon(
-                toPortrait ? Icons.screen_lock_portrait : Icons.screen_lock_landscape,
-                size: 20,
-                color: Theme.of(context).colorScheme.onPrimaryContainer,
-                semanticLabel: toPortrait ? 'rotateToPortrait'.tr : 'rotateToLandscape'.tr,
+      if (offer != null) {
+        _rotationFABTurns = offerTurns(interfaceRotation.shownExactly, offer);
+      }
+      final Alignment corner = offerCorner(_rotationFABTurns);
+      return Positioned(
+        left: corner.x < 0 ? padding.left + 16 : null,
+        right: corner.x > 0 ? padding.right + 16 : null,
+        top: corner.y < 0 ? padding.top + 16 : null,
+        bottom: corner.y > 0 ? padding.bottom + 16 : null,
+        child: IgnorePointer(
+          ignoring: offer == null,
+          child: AnimatedOpacity(
+            opacity: offer == null ? 0 : 1,
+            duration: const Duration(milliseconds: 200),
+            child: SizedBox(
+              width: 40,
+              height: 40,
+              child: FloatingActionButton(
+                key: const Key('rotationFAB'),
+                heroTag: 'rotationFAB',
+                onPressed: offer == null ? null : () => _rotateTo(offer),
+                backgroundColor: Theme.of(context).colorScheme.primaryContainer.withOpacity(0.8),
+                elevation: 2,
+                // Named by its icon: above the navigator, there is no overlay
+                // for a tooltip.
+                child: RotatedBox(
+                  quarterTurns: _rotationFABTurns,
+                  child: Icon(
+                    toPortrait ? Icons.screen_lock_portrait : Icons.screen_lock_landscape,
+                    size: 20,
+                    color: Theme.of(context).colorScheme.onPrimaryContainer,
+                    semanticLabel: toPortrait ? 'rotateToPortrait'.tr : 'rotateToLandscape'.tr,
+                  ),
+                ),
               ),
             ),
           ),

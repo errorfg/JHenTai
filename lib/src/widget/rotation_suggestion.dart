@@ -118,6 +118,27 @@ HeldOrientation heldOnScreen(HeldOrientation sensed, int sensorTurns) => _heldOf
 /// held [screen], that show an interface upright on the device held [held].
 int quarterTurnsBetween(HeldOrientation screen, HeldOrientation held) => (_quarterOf(screen) - _quarterOf(held)) % 4;
 
+/// The clockwise quarter turns that show something upright to the holder of
+/// a device held [held], on an interface shown [shown] way up; 0 where the
+/// way up it is shown is not known.
+int offerTurns(HeldOrientation? shown, HeldOrientation held) => shown == null ? 0 : quarterTurnsBetween(shown, held);
+
+/// The corner of the interface that is the lower left to the holder of the
+/// device, where [turns] clockwise quarter turns show the interface upright
+/// to them.
+Alignment offerCorner(int turns) {
+  switch (turns % 4) {
+    case 1:
+      return Alignment.topLeft;
+    case 2:
+      return Alignment.topRight;
+    case 3:
+      return Alignment.bottomRight;
+    default:
+      return Alignment.bottomLeft;
+  }
+}
+
 EdgeInsets _turnedInsets(EdgeInsets e, int turns) {
   switch (turns % 4) {
     case 1:
@@ -161,8 +182,10 @@ class InterfaceRotation {
   static const MethodChannel _channel = MethodChannel('jhentai/screen_orientation');
 
   /// iOS: {pad: whether an iPad, orientation: its screen's
-  /// UIInterfaceOrientation}. OpenHarmony: {pad: false, sensorTurns: see
-  /// [sensorTurns]}.
+  /// UIInterfaceOrientation}. Android and OpenHarmony: {pad: false,
+  /// shownTurns: the clockwise quarter turns of the device, on the sensor's
+  /// axes, at which the screen as shown is upright}; OpenHarmony also
+  /// sensorTurns, see [sensorTurns].
   final Future<Map<Object?, Object?>?> Function() _query;
 
   /// Clockwise quarter turns from the top of the screen (shown upright, in
@@ -171,6 +194,11 @@ class InterfaceRotation {
   /// of the folded phone while the unfolded screen's portrait lies across
   /// them.
   int sensorTurns = 0;
+
+  /// The way up the screen shows, on its own axes (those of [heldOnScreen]),
+  /// where the platform tells it; else null. The size of the screen tells
+  /// portrait from landscape, not which of the two landscapes.
+  HeldOrientation? screenUp;
 
   /// The way up the screen is shown, on an iPad; else null.
   HeldOrientation? _screen;
@@ -187,8 +215,12 @@ class InterfaceRotation {
   /// The way up the interface is shown, where it is turned within the app.
   HeldOrientation? get shown => _target ?? _screen;
 
+  /// The way up the interface is shown, turned within the app or not, where
+  /// known.
+  HeldOrientation? get shownExactly => _target ?? screenUp;
+
   static Future<Map<Object?, Object?>?> _queryPlatform() async {
-    if (!GetPlatform.isIOS && Platform.operatingSystem != 'ohos') {
+    if (!GetPlatform.isIOS && !GetPlatform.isAndroid && Platform.operatingSystem != 'ohos') {
       return null;
     }
     try {
@@ -205,6 +237,8 @@ class InterfaceRotation {
     final Map<Object?, Object?>? state = await _query();
     final HeldOrientation? screen = state?['pad'] == true ? heldOrientationOfInterface(state?['orientation'] as int?) : null;
     sensorTurns = state?['sensorTurns'] as int? ?? 0;
+    final int? shownTurns = state?['shownTurns'] as int?;
+    screenUp = shownTurns != null ? heldOnScreen(_heldOfQuarter(shownTurns), sensorTurns) : heldOrientationOfInterface(state?['orientation'] as int?);
     if (screen != _screen) {
       _target = null;
     }

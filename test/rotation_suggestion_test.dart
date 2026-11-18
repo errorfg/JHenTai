@@ -128,6 +128,51 @@ void main() {
     });
   });
 
+  group('the button\'s corner', () {
+    test('is the lower left as the device is held, on a screen shown another way up', () {
+      // Shown upright, the device turned counterclockwise: the screen's top
+      // edge is on the holder's left, its left edge at the bottom.
+      expect(offerTurns(HeldOrientation.portraitUp, HeldOrientation.landscapeTopLeft), 1);
+      expect(offerCorner(1), Alignment.topLeft);
+      expect(offerTurns(HeldOrientation.portraitUp, HeldOrientation.landscapeTopRight), 3);
+      expect(offerCorner(3), Alignment.bottomRight);
+      // Shown in landscape, held upright again: which corner depends on
+      // which landscape.
+      expect(offerCorner(offerTurns(HeldOrientation.landscapeTopLeft, HeldOrientation.portraitUp)), Alignment.bottomRight);
+      expect(offerCorner(offerTurns(HeldOrientation.landscapeTopRight, HeldOrientation.portraitUp)), Alignment.topLeft);
+      expect(offerCorner(offerTurns(HeldOrientation.portraitUp, HeldOrientation.portraitDown)), Alignment.topRight);
+      expect(offerCorner(offerTurns(HeldOrientation.landscapeTopLeft, HeldOrientation.landscapeTopLeft)), Alignment.bottomLeft);
+    });
+
+    test('stays the screen\'s lower left where the way up the screen shows is not known', () {
+      expect(offerTurns(null, HeldOrientation.portraitUp), 0);
+    });
+
+    test('follows what the platform tells of the screen', () async {
+      // iOS, a phone too: UIInterfaceOrientation.
+      InterfaceRotation rotation = InterfaceRotation(query: () async => <Object?, Object?>{'pad': false, 'orientation': 3});
+      await rotation.refresh();
+      expect(rotation.active, isFalse);
+      expect(rotation.screenUp, HeldOrientation.landscapeTopLeft);
+
+      // Android, OpenHarmony: the clockwise quarter turns of the device at
+      // which the screen is upright.
+      rotation = InterfaceRotation(query: () async => <Object?, Object?>{'pad': false, 'shownTurns': 3});
+      await rotation.refresh();
+      expect(rotation.screenUp, HeldOrientation.landscapeTopLeft);
+
+      // A tri-fold fully unfolded, its wide screen upright with the sensor's
+      // top up: on the screen's own axes that is landscape.
+      rotation = InterfaceRotation(query: () async => <Object?, Object?>{'pad': false, 'sensorTurns': 1, 'shownTurns': 0});
+      await rotation.refresh();
+      expect(rotation.screenUp, HeldOrientation.landscapeTopLeft);
+
+      rotation = InterfaceRotation(query: () async => null);
+      await rotation.refresh();
+      expect(rotation.screenUp, isNull);
+    });
+  });
+
   group('the offer to turn the screen', () {
     late StreamController<AccelerometerEvent> sensor;
     late bool screenIsPortrait;
@@ -345,7 +390,8 @@ void main() {
       expect(interfaceRotation.active, isTrue);
       final Size window = seen!;
 
-      int turns() => tester.widget<RotatedBox>(find.byType(RotatedBox)).quarterTurns;
+      // The interface's, around the button; the button turns its icon by another.
+      int turns() => tester.widget<RotatedBox>(find.ancestor(of: find.byKey(const Key('rotationFAB')), matching: find.byType(RotatedBox))).quarterTurns;
 
       Future<void> turnAndTap(HeldOrientation held) async {
         sensor.add(_reading(held));
@@ -406,6 +452,52 @@ void main() {
       await tester.tap(find.byKey(const Key('rotationFAB')));
       await tester.pump(const Duration(milliseconds: 300));
       expect(orientationRequests.last, <String>['DeviceOrientation.landscapeLeft']);
+    });
+
+    testWidgets('comes up at the lower left as the device is held, its icon upright', (WidgetTester tester) async {
+      int shownTurns = 0;
+      interfaceRotation = InterfaceRotation(query: () async => <Object?, Object?>{'pad': false, 'shownTurns': shownTurns});
+      bool portrait = true;
+      rotationSuggester = RotationSuggester(events: () => sensor.stream, screenIsPortrait: () => portrait, supported: true);
+      // The system's bars: the status bar on top, a navigation bar on the right.
+      tester.view.padding = const FakeViewPadding(top: 24, right: 48);
+      addTearDown(tester.view.resetPadding);
+      await pumpApp(tester);
+      await tester.pump();
+      final Size screen = tester.getSize(find.byType(AppManager));
+      final double ratio = tester.view.devicePixelRatio;
+      final double barTop = 24 / ratio;
+      final double barRight = 48 / ratio;
+      final Finder button = find.byKey(const Key('rotationFAB'));
+      int iconTurns() => tester.widget<RotatedBox>(find.descendant(of: button, matching: find.byType(RotatedBox))).quarterTurns;
+
+      Future<void> turn(HeldOrientation held) async {
+        sensor.add(_reading(held));
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(opacity(tester), 1, reason: 'offered for $held');
+      }
+
+      // Turned counterclockwise: the holder's lower left is the screen's
+      // upper left.
+      await turn(HeldOrientation.landscapeTopLeft);
+      expect(tester.getTopLeft(button), Offset(16, barTop + 16));
+      expect(iconTurns(), 1);
+
+      // Turned the other way: the screen's lower right, clear of the bars.
+      await turn(HeldOrientation.landscapeTopRight);
+      expect(tester.getBottomRight(button), Offset(screen.width - barRight - 16, screen.height - 16));
+      expect(iconTurns(), 3);
+
+      // The screen turned to landscape, the device held upright again.
+      await tester.tap(button);
+      await tester.pump(const Duration(milliseconds: 300));
+      shownTurns = 1;
+      portrait = false;
+      await turn(HeldOrientation.portraitUp);
+      expect(tester.getTopLeft(button), Offset(16, barTop + 16));
+      expect(iconTurns(), 1);
+      await tester.pump(const Duration(seconds: 5));
     });
 
     testWidgets('hides by itself after 5 seconds', (WidgetTester tester) async {
