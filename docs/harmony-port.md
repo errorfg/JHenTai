@@ -83,6 +83,35 @@
 - 系统在应用画面出来之前画启动窗，`module.json5` 必须给出图标和背景色。图标用一张透明图，背景用应用默认主题的底色（浅色 `#FDF7FF`、深色 `#141218`，由默认主题色算出）。
 - 启动窗跟随系统的深浅色，读不到应用里的主题设置；换了主题色之后底色也不会跟着变。
 
+### 2.11 权限声明
+
+- 插件和嵌入层调用的系统接口所需的权限，要在 `module.json5` 的 `requestPermissions` 里声明。没有声明时接口报错误码 201，多数插件只把错误回报给 Dart 端，界面上没有提示，功能表现为不起作用。
+- 对照方法（2026-11-18）：SDK 的接口声明带 `@permission` 标注。把构建包含的各插件的鸿蒙部分、嵌入层、宿主里自写插件的 ArkTS 源码中调用到的接口与这些标注逐一比对，再核对应用是否用到对应功能；权限的授予方式和级别取自 SDK 的 `PermissionDefinitions.json`。
+- 已声明：
+
+  | 权限 | 用途 | 授予方式 |
+  | --- | --- | --- |
+  | `ohos.permission.INTERNET` | 网络请求、网页视图、视频 | 安装即授予 |
+  | `ohos.permission.READ_PASTEBOARD` | 读剪贴板（见 2.7） | 受限权限，描述文件授权后由用户同意 |
+  | `ohos.permission.ACCELEROMETER` | sensors_plus 读加速度计（旋转按钮，见 2.12） | 安装即授予 |
+  | `ohos.permission.ACCESS_BIOMETRIC` | local_auth 的指纹与面容验证 | 安装即授予 |
+  | `ohos.permission.VIBRATE` | 嵌入层的 `HapticFeedback` | 安装即授予 |
+
+  后三项是 2026-11-18 补上的，都是普通级权限，不需要描述文件授权。
+- 对照后确认不需要声明的：
+  - `ohos.permission.GYROSCOPE`：sensors_plus 读陀螺仪时才需要，应用只读加速度计。
+  - `ohos.permission.PRIVACY_WINDOW`：嵌入层的 `SensitiveContent` 用到，应用没有使用这个组件。
+  - device_info_plus 读设备序列号、广告标识所需的权限：应用在鸿蒙上不读设备信息。
+  - 保存到相册：saver_gallery 的鸿蒙实现走系统的保存对话框，每次保存由用户确认，不需要权限。
+- permission_handler：应用在选择下载路径等位置请求的存储权限，在鸿蒙上没有对应的权限，请求失败后被捕获。这与下载路径尚未适配是同一件事（见第 5 节）。
+
+### 2.12 旋转按钮
+
+- 应用用 sensors_plus 的加速度计判断设备的朝向，与屏幕显示的方向不同时显示按钮（`rotation_suggestion.dart`）。读加速度计需要 2.11 的 `ohos.permission.ACCELEROMETER`。
+- 加速度计的坐标轴固定在机身上。三折叠全部展开时，传感器的坐标轴仍是折叠态手机的，而展开后屏幕的竖屏方向与它相差一个直角：传感器的上方朝上时，屏幕是横屏正立（`window.Orientation.LANDSCAPE`）。
+- 宿主的 `ScreenOrientationPlugin.ets` 实现应用自己的通道 `jhentai/screen_orientation`（与 iOS 同名），按折叠状态报告这个差值，Dart 端据此把传感器判断出的朝向换算到屏幕的坐标轴上。换算关系取自 PiliPlus 的方向插件，后者在 Mate XTs 上由仓库所有者验证过。
+- 折叠状态改变时窗口尺寸随之改变，应用在这时重新读取差值。
+
 ## 3. 构建
 
 构建脚本和下面这些补丁不在仓库里：
@@ -91,6 +120,7 @@
 - Tachiyomi 的虚拟机、JDK 头文件、运行时镜像和宿主 jar：见 2.8，构建时拷入宿主工程。
 
 - `flex_color_picker`、`chewie`：`switch (TargetPlatform)` 没有覆盖鸿蒙，补上（与安卓同组）。
+- `saver_gallery`：保存单个文件时扩展名取的是路径里第一个句点之后的一段，路径中有其他句点（如目录名）时识别不出文件类型而保存失败。改为取最后一个句点之后的部分，与它批量保存的写法一致。
 - `get`：见 2.4。
 
 仓库内与构建有关的文件：`ohos/`（宿主工程）、`ohos/pubspec_ohos.yaml`、`ohos/packages/`、`ohos/patches/`（只在鸿蒙构建时应用的补丁，目前为空）。
@@ -115,6 +145,7 @@
 - 选目录返回的不是普通路径（见 2.3）。
 - 安装 Tachiyomi 插件后转圈不结束：出现过一次，之后没有复现，没有针对它改动。读代码可知转圈标记要等安装之后的保存、重新读取列表、写回来源设置三步都结束才清除。
 - 逐个核对 `isAndroid` 的分支：返回键拦截（`will_pop_interceptor.dart`）、存储权限（`permission_util.dart`）、下载路径（`path_service.dart`）、音量键翻页、后台模糊与恢复时验证。
+- 旋转按钮（2.12）、指纹与面容验证、触感反馈、保存到相册：2026-11-18 补上权限并去掉保存到相册在鸿蒙上的权限判断之后，尚未在真机验证。
 - 应用图标在桌面上的实际显示（前景图用的是安卓自适应图标的前景，安卓端另有 16% 的内缩）。
 
 ## 6. 顺带修的共用代码缺陷

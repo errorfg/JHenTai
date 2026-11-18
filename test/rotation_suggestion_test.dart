@@ -78,6 +78,18 @@ void main() {
       expect(heldOrientationOfInterface(0), isNull);
       expect(heldOrientationOfInterface(null), isNull);
     });
+
+    test('on the screen\'s axes is turned back by the quarter turns its sensor lies from the screen', () {
+      for (final HeldOrientation held in HeldOrientation.values) {
+        expect(heldOnScreen(held, 0), held);
+      }
+      // A tri-fold fully unfolded: held with the sensor's top up, the wide
+      // screen's own top is on the left.
+      expect(heldOnScreen(HeldOrientation.portraitUp, 1), HeldOrientation.landscapeTopLeft);
+      expect(heldOnScreen(HeldOrientation.portraitDown, 1), HeldOrientation.landscapeTopRight);
+      expect(heldOnScreen(HeldOrientation.landscapeTopLeft, 1), HeldOrientation.portraitDown);
+      expect(heldOnScreen(HeldOrientation.landscapeTopRight, 1), HeldOrientation.portraitUp);
+    });
   });
 
   group('the interface turned within the app', () {
@@ -199,6 +211,33 @@ void main() {
       await hold(tester, HeldOrientation.portraitDown);
       expect(suggester.offer.value, isNull);
       await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('where the sensor lies a quarter turn from the screen, is made by the screen\'s axes', (WidgetTester tester) async {
+      int sensorTurns = 1;
+      screenIsPortrait = false;
+      suggester = RotationSuggester(
+        events: () => sensor.stream,
+        screenIsPortrait: () => screenIsPortrait,
+        sensorTurns: () => sensorTurns,
+        recheck: () async {},
+        supported: true,
+      );
+
+      // The sensor's top up is the wide screen upright.
+      await hold(tester, HeldOrientation.portraitUp, for_: const Duration(seconds: 1));
+      expect(suggester.offer.value, isNull, reason: 'shown as held');
+      await hold(tester, HeldOrientation.landscapeTopRight, for_: const Duration(seconds: 1));
+      expect(suggester.offer.value, HeldOrientation.portraitUp, reason: 'the screen\'s own top is up');
+      await tester.pump(const Duration(seconds: 5));
+
+      // Folded while an offer was settling: the sensor's axes are the
+      // screen's again, and the device is held as the (now upright) screen shows.
+      await hold(tester, HeldOrientation.portraitUp);
+      await hold(tester, HeldOrientation.landscapeTopRight, for_: const Duration(milliseconds: 300));
+      sensorTurns = 0;
+      await tester.pump(const Duration(seconds: 1));
+      expect(suggester.offer.value, isNull);
     });
 
     testWidgets('on a landscape screen, is made for upright', (WidgetTester tester) async {
@@ -347,6 +386,26 @@ void main() {
       await tester.pump();
       expect(find.byType(RotatedBox), findsNothing);
       expect(interfaceRotation.turns.value, 0);
+    });
+
+    testWidgets('on a tri-fold fully unfolded, turns the screen by its own axes', (WidgetTester tester) async {
+      interfaceRotation = InterfaceRotation(query: () async => <Object?, Object?>{'pad': false, 'sensorTurns': 1});
+      await pumpApp(tester);
+      await tester.pump();
+      expect(interfaceRotation.active, isFalse, reason: 'the screen itself turns');
+      expect(interfaceRotation.sensorTurns, 1);
+
+      // The screen shows portrait; the device is held with the sensor's top
+      // up, which is the wide screen with its own top on the left.
+      sensor.add(_reading(HeldOrientation.portraitUp));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(opacity(tester), 1);
+      expect(find.byIcon(Icons.screen_lock_landscape), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('rotationFAB')));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(orientationRequests.last, <String>['DeviceOrientation.landscapeLeft']);
     });
 
     testWidgets('hides by itself after 5 seconds', (WidgetTester tester) async {

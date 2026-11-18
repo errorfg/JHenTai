@@ -37,6 +37,12 @@
     ],
     "requestPermissions": [
       {"name" :  "ohos.permission.INTERNET"},
+      // sensors_plus: the accelerometer, for the offer to turn the screen
+      {"name" :  "ohos.permission.ACCELEROMETER"},
+      // local_auth: unlocking with fingerprint or face
+      {"name" :  "ohos.permission.ACCESS_BIOMETRIC"},
+      // the engine's HapticFeedback
+      {"name" :  "ohos.permission.VIBRATE"},
       {
         // restricted permission: the signing profile has to grant it (ACL)
         "name": "ohos.permission.READ_PASTEBOARD",

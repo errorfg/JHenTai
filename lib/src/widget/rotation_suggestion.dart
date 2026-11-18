@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui';
 
@@ -94,6 +95,25 @@ int _quarterOf(HeldOrientation held) {
   }
 }
 
+HeldOrientation _heldOfQuarter(int quarter) {
+  switch (quarter % 4) {
+    case 1:
+      return HeldOrientation.landscapeTopRight;
+    case 2:
+      return HeldOrientation.portraitDown;
+    case 3:
+      return HeldOrientation.landscapeTopLeft;
+    default:
+      return HeldOrientation.portraitUp;
+  }
+}
+
+/// The way up, on the screen's own axes, of a device its sensor finds held
+/// [sensed], where the top of the sensor's axes lies [sensorTurns] clockwise
+/// quarter turns from the top of the screen (see
+/// [InterfaceRotation.sensorTurns]).
+HeldOrientation heldOnScreen(HeldOrientation sensed, int sensorTurns) => _heldOfQuarter(_quarterOf(sensed) - sensorTurns);
+
 /// The clockwise quarter turns, on a screen shown the way up of a device
 /// held [screen], that show an interface upright on the device held [held].
 int quarterTurnsBetween(HeldOrientation screen, HeldOrientation held) => (_quarterOf(screen) - _quarterOf(held)) % 4;
@@ -140,8 +160,17 @@ class InterfaceRotation {
 
   static const MethodChannel _channel = MethodChannel('jhentai/screen_orientation');
 
-  /// {pad: whether an iPad, orientation: its screen's UIInterfaceOrientation}
+  /// iOS: {pad: whether an iPad, orientation: its screen's
+  /// UIInterfaceOrientation}. OpenHarmony: {pad: false, sensorTurns: see
+  /// [sensorTurns]}.
   final Future<Map<Object?, Object?>?> Function() _query;
+
+  /// Clockwise quarter turns from the top of the screen (shown upright, in
+  /// portrait) to the top of the accelerometer's axes. 0 where the two are
+  /// the same; 1 on a tri-fold fully unfolded, whose sensor keeps the axes
+  /// of the folded phone while the unfolded screen's portrait lies across
+  /// them.
+  int sensorTurns = 0;
 
   /// The way up the screen is shown, on an iPad; else null.
   HeldOrientation? _screen;
@@ -159,7 +188,7 @@ class InterfaceRotation {
   HeldOrientation? get shown => _target ?? _screen;
 
   static Future<Map<Object?, Object?>?> _queryPlatform() async {
-    if (!GetPlatform.isIOS) {
+    if (!GetPlatform.isIOS && Platform.operatingSystem != 'ohos') {
       return null;
     }
     try {
@@ -175,6 +204,7 @@ class InterfaceRotation {
   Future<void> refresh() async {
     final Map<Object?, Object?>? state = await _query();
     final HeldOrientation? screen = state?['pad'] == true ? heldOrientationOfInterface(state?['orientation'] as int?) : null;
+    sensorTurns = state?['sensorTurns'] as int? ?? 0;
     if (screen != _screen) {
       _target = null;
     }
@@ -219,6 +249,7 @@ class RotationSuggester {
     Stream<AccelerometerEvent> Function()? events,
     bool Function()? screenIsPortrait,
     HeldOrientation? Function()? shownUp,
+    int Function()? sensorTurns,
     Future<void> Function()? recheck,
     bool? supported,
     this.settle = const Duration(milliseconds: 600),
@@ -226,6 +257,7 @@ class RotationSuggester {
   })  : _events = events ?? (() => accelerometerEventStream(samplingPeriod: SensorInterval.normalInterval)),
         _screenIsPortrait = screenIsPortrait ?? _viewIsPortrait,
         _shownUp = shownUp ?? (() => interfaceRotation.shown),
+        _sensorTurns = sensorTurns ?? (() => interfaceRotation.sensorTurns),
         _recheck = recheck ?? (() => interfaceRotation.refresh()),
         supported = supported ?? GetPlatform.isMobile;
 
@@ -235,6 +267,9 @@ class RotationSuggester {
   /// The exact way up the interface is shown, where it is turned within the
   /// app; else null, and only whether the screen is portrait is known.
   final HeldOrientation? Function() _shownUp;
+
+  /// See [InterfaceRotation.sensorTurns].
+  final int Function() _sensorTurns;
 
   /// Learns anew how the interface is shown, before an offer: a half turn of
   /// the screen leaves its size as it was.
@@ -300,8 +335,9 @@ class RotationSuggester {
     offer.value = null;
   }
 
-  /// The device is found held [held] (null: unclear).
-  void onHeld(HeldOrientation? held) {
+  /// The sensor finds the device held [sensed] (null: unclear).
+  void onHeld(HeldOrientation? sensed) {
+    final HeldOrientation? held = sensed == null ? null : heldOnScreen(sensed, _sensorTurns());
     if (held == null || held == HeldOrientation.portraitDown && _shownUp() == null) {
       return;
     }
@@ -324,6 +360,12 @@ class RotationSuggester {
         return;
       }
       _candidate = null;
+      // The screen's axes turned against the sensor's meanwhile (unfolded,
+      // or folded).
+      if (heldOnScreen(sensed!, _sensorTurns()) != held) {
+        onHeld(sensed);
+        return;
+      }
       if (_shownAsHeld(held)) {
         return;
       }

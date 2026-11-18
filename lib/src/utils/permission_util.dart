@@ -46,6 +46,12 @@ enum MediaType {
 }
 
 Future<List<PermissionStatus>> checkAndRequestPermissions({MediaType mediaType = MediaType.image}) async {
+  // OpenHarmony: saver_gallery saves through the system's dialog, which asks
+  // the user for each save; there is no permission to request.
+  if (Platform.operatingSystem == 'ohos') {
+    return [PermissionStatus.granted];
+  }
+
   if (!Platform.isAndroid && !Platform.isIOS) {
     // Only Android and iOS platforms are supported
     return [PermissionStatus.denied];
