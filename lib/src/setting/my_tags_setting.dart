@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:get/get.dart';
 import 'package:jhentai/src/database/database.dart';
 import 'package:jhentai/src/extension/dio_exception_extension.dart';
+import 'package:jhentai/src/model/gallery.dart';
 import 'package:jhentai/src/setting/user_setting.dart';
 import 'package:retry/retry.dart';
 
@@ -17,9 +18,20 @@ import '../service/log.dart';
 MyTagsSetting myTagsSetting = MyTagsSetting();
 
 class MyTagsSetting with JHLifeCircleBeanErrorCatch implements JHLifeCircleBean {
-  Map<int, ({bool enable, Color? tagSetBackGroundColor, List<WatchedTag> tags})> onlineTags = {};
+  Map<int, OnlineTagSet> onlineTags = <int, OnlineTagSet>{};
+  List<TagSetSummary> tagSetSummaries = <TagSetSummary>[];
+  bool canCreateTagSet = false;
+  bool hasLoadedOnlineTagSets = false;
+
+  /// Incremented whenever [onlineTags] or [tagSetSummaries] changes.
+  final RxInt revision = 0.obs;
 
   static const int defaultTagSetNo = 1;
+
+  List<OnlineTagSet> get sortedOnlineTagSets {
+    final List<OnlineTagSet> list = onlineTags.values.toList()..sort((a, b) => a.number.compareTo(b.number));
+    return list;
+  }
 
   @override
   List<JHLifeCircleBean> get initDependencies => super.initDependencies..add(userSetting);
@@ -48,7 +60,7 @@ class MyTagsSetting with JHLifeCircleBeanErrorCatch implements JHLifeCircleBean 
 
     log.info('refresh MyTagsSetting');
 
-    ({List<({int number, String name})> tagSets, bool tagSetEnable, Color? tagSetBackgroundColor, List<WatchedTag> tags, String apikey}) defaultTagSetPageInfo;
+    MyTagsPageInfo defaultTagSetPageInfo;
     try {
       defaultTagSetPageInfo = await retry(
         () => ehRequest.requestMyTagsPage(tagSetNo: defaultTagSetNo, parser: EHSpiderParser.myTagsPage2TagSetNamesAndTagSetsAndApikey),
@@ -66,30 +78,34 @@ class MyTagsSetting with JHLifeCircleBeanErrorCatch implements JHLifeCircleBean 
       return;
     }
 
-    onlineTags[defaultTagSetNo] = (
-      enable: defaultTagSetPageInfo.tagSetEnable,
-      tagSetBackGroundColor: defaultTagSetPageInfo.tagSetBackgroundColor,
-      tags: defaultTagSetPageInfo.tags,
-    );
-    log.info('refresh default tag set success, length: ${onlineTags[defaultTagSetNo]!.tags.length}');
+    _applyPageInfo(defaultTagSetPageInfo, notify: false);
+    log.info('refresh default tag set success, length: ${onlineTags[defaultTagSetPageInfo.currentTagSetNo]?.tags.length}');
 
-    /// fetch all tag sets
-    for (({int number, String name}) tagSet in defaultTagSetPageInfo.tagSets) {
-      if (tagSet.number == defaultTagSetNo) {
-        continue;
-      }
-      refreshOnlineTagSets(tagSet.number);
+    /// fetch all remaining tag sets before notifying listeners
+    final List<Future<void>> tasks = <Future<void>>[
+      for (final TagSetSummary tagSet in defaultTagSetPageInfo.tagSets)
+        if (tagSet.number != defaultTagSetPageInfo.currentTagSetNo) _fetchSingleTagSet(tagSet.number, notify: false),
+    ];
+    if (tasks.isNotEmpty) {
+      await Future.wait(tasks);
     }
+
+    hasLoadedOnlineTagSets = true;
+    revision.value++;
   }
 
   Future<void> refreshOnlineTagSets(int tagSetNo) async {
+    await _fetchSingleTagSet(tagSetNo, notify: true);
+  }
+
+  Future<void> _fetchSingleTagSet(int tagSetNo, {required bool notify}) async {
     if (!userSetting.hasLoggedIn()) {
       return;
     }
 
     log.info('refreshOnlineTagSets tagSetNo: $tagSetNo');
 
-    ({List<({int number, String name})> tagSets, bool tagSetEnable, Color? tagSetBackgroundColor, List<WatchedTag> tags, String apikey}) pageInfo;
+    MyTagsPageInfo pageInfo;
     try {
       pageInfo = await retry(
         () => ehRequest.requestMyTagsPage(tagSetNo: tagSetNo, parser: EHSpiderParser.myTagsPage2TagSetNamesAndTagSetsAndApikey),
@@ -107,16 +123,69 @@ class MyTagsSetting with JHLifeCircleBeanErrorCatch implements JHLifeCircleBean 
       return;
     }
 
-    onlineTags[tagSetNo] = (
+    _applyPageInfo(pageInfo, notify: notify);
+    log.info('refresh tag set: ${pageInfo.currentTagSetNo} success, length: ${onlineTags[pageInfo.currentTagSetNo]?.tags.length}');
+  }
+
+  /// Syncs parsed `/mytags` page data into the local cache without extra network requests.
+  void syncFromPageInfo(MyTagsPageInfo pageInfo) {
+    _applyPageInfo(pageInfo, notify: true);
+  }
+
+  void _applyPageInfo(MyTagsPageInfo pageInfo, {required bool notify}) {
+    tagSetSummaries = pageInfo.tagSets;
+    canCreateTagSet = pageInfo.canCreate;
+
+    final Set<int> validNumbers = pageInfo.tagSets.map((TagSetSummary s) => s.number).toSet();
+    if (validNumbers.isNotEmpty) {
+      onlineTags.removeWhere((int key, _) => !validNumbers.contains(key));
+    }
+
+    final String name = pageInfo.tagSets.firstWhereOrNull((TagSetSummary s) => s.number == pageInfo.currentTagSetNo)?.name ?? 'Tagset #${pageInfo.currentTagSetNo}';
+
+    onlineTags[pageInfo.currentTagSetNo] = OnlineTagSet(
+      number: pageInfo.currentTagSetNo,
+      name: name,
       enable: pageInfo.tagSetEnable,
       tagSetBackGroundColor: pageInfo.tagSetBackgroundColor,
-      tags: pageInfo.tags,
+      // A list of its own: the page that parsed [pageInfo] keeps and empties the other.
+      tags: List<WatchedTag>.of(pageInfo.tags),
     );
-    log.info('refresh tag set: $tagSetNo success, length: ${onlineTags[tagSetNo]!.tags.length}');
+
+    // Keep cached names of other sets in sync if one was renamed elsewhere.
+    for (final TagSetSummary summary in pageInfo.tagSets) {
+      final OnlineTagSet? existing = onlineTags[summary.number];
+      if (existing != null && existing.name != summary.name) {
+        onlineTags[summary.number] = OnlineTagSet(
+          number: existing.number,
+          name: summary.name,
+          enable: existing.enable,
+          tagSetBackGroundColor: existing.tagSetBackGroundColor,
+          tags: existing.tags,
+        );
+      }
+    }
+
+    if (notify) {
+      hasLoadedOnlineTagSets = true;
+      revision.value++;
+    }
+  }
+
+  bool isTagSetFull(int tagSetNo) {
+    final OnlineTagSet? cached = onlineTags[tagSetNo];
+    if (cached != null) {
+      return cached.isFull;
+    }
+    return tagSetSummaries.firstWhereOrNull((TagSetSummary s) => s.number == tagSetNo)?.isFull ?? false;
+  }
+
+  WatchedGalleryMatch matchWatchedGallery(Gallery gallery) {
+    return matchWatchedGalleryWithTagSets(gallery, onlineTags);
   }
 
   ({Color? tagSetBackGroundColor, WatchedTag tag})? getOnlineTagSetByTagData(TagData tagData) {
-    for (({bool enable, Color? tagSetBackGroundColor, List<WatchedTag> tags}) tagSetInfo in onlineTags.values) {
+    for (final OnlineTagSet tagSetInfo in onlineTags.values) {
       WatchedTag? tagSet = tagSetInfo.tags.firstWhereOrNull((tagSet) => tagSet.tagData.namespace == tagData.namespace && tagSet.tagData.key == tagData.key);
       if (tagSet != null) {
         return (tagSetBackGroundColor: tagSetInfo.tagSetBackGroundColor, tag: tagSet);
@@ -128,6 +197,10 @@ class MyTagsSetting with JHLifeCircleBeanErrorCatch implements JHLifeCircleBean 
 
   Future<void> _clearOnlineTagSets() async {
     onlineTags.clear();
+    tagSetSummaries = <TagSetSummary>[];
+    canCreateTagSet = false;
+    hasLoadedOnlineTagSets = false;
+    revision.value++;
     log.debug('clear MyTagsSetting success');
   }
 }

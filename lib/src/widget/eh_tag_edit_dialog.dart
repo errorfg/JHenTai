@@ -13,15 +13,19 @@ enum TagSetStatus { watched, hidden, nope }
 
 typedef OnTagEdited = void Function(WatchedTag oldTag, WatchedTag newTag);
 typedef OnTagDeleted = void Function(WatchedTag tag);
+typedef OnTagMoved = void Function(WatchedTag tag, int targetTagSetNo);
 
-/// Detail editor for a single tag: status / weight / color / delete, all in one
+/// Detail editor for a single tag: status / weight / color / move / delete, all in one
 /// panel. Changes are staged locally and committed via [onConfirm].
 /// Rendered as a centered dialog on desktop and a bottom sheet on mobile.
 class EHTagEditDialog extends StatefulWidget {
   final WatchedTag tag;
   final Color? tagSetBackgroundColor;
+  final int? currentTagSetNo;
+  final List<TagSetSummary>? availableTagSets;
   final OnTagEdited? onConfirm;
   final OnTagDeleted? onDelete;
+  final OnTagMoved? onMoveTagSet;
   final bool showSearchButton;
   final bool isDialog;
 
@@ -29,8 +33,11 @@ class EHTagEditDialog extends StatefulWidget {
     Key? key,
     required this.tag,
     this.tagSetBackgroundColor,
+    this.currentTagSetNo,
+    this.availableTagSets,
     this.onConfirm,
     this.onDelete,
+    this.onMoveTagSet,
     this.showSearchButton = false,
     required this.isDialog,
   }) : super(key: key);
@@ -131,6 +138,10 @@ class _EHTagEditDialogState extends State<EHTagEditDialog> {
             _buildWeightSection(context),
             const SizedBox(height: 12),
             _buildColorSection(context, currentColor),
+            if (_canMoveTagSet) ...[
+              const SizedBox(height: 12),
+              _buildMoveTagSetSection(context),
+            ],
             const SizedBox(height: 16),
             Row(
               children: [
@@ -272,6 +283,86 @@ class _EHTagEditDialogState extends State<EHTagEditDialog> {
         child: selected ? Icon(Icons.check, size: 18, color: ThemeData.estimateBrightnessForColor(chipColor) == Brightness.light ? Colors.black : Colors.white) : null,
       ),
     );
+  }
+
+  bool get _canMoveTagSet =>
+      widget.onMoveTagSet != null &&
+      widget.currentTagSetNo != null &&
+      widget.availableTagSets != null &&
+      widget.availableTagSets!.length > 1;
+
+  Widget _buildMoveTagSetSection(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final List<TagSetSummary> sets = widget.availableTagSets!;
+    final TagSetSummary? currentSet = sets.where((TagSetSummary s) => s.number == widget.currentTagSetNo).firstOrNull;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('tagSet'.tr, style: TextStyle(fontSize: 12, color: theme.hintColor)),
+        const SizedBox(height: 4),
+        InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => _showMoveTagSetPicker(context),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: theme.colorScheme.outlineVariant),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.drive_file_move_outline, size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    currentSet?.name ?? '#${widget.currentTagSetNo}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                Text('moveToTagSet'.tr, style: TextStyle(fontSize: 12, color: theme.colorScheme.primary)),
+                const SizedBox(width: 2),
+                Icon(Icons.chevron_right, size: 18, color: theme.colorScheme.primary),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _showMoveTagSetPicker(BuildContext context) async {
+    final ThemeData theme = Theme.of(context);
+    final int? target = await showDialog<int>(
+      context: context,
+      builder: (_) => SimpleDialog(
+        title: Text('moveToTagSet'.tr),
+        children: [
+          for (final TagSetSummary set in widget.availableTagSets!)
+            if (set.number != widget.currentTagSetNo)
+              ListTile(
+                enabled: !set.isFull,
+                title: Text(set.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: set.count == null
+                    ? null
+                    : Text(
+                        set.isFull
+                            ? '${set.count}/$kTagSetMaxTagCount · ${'tagSetFull'.tr}'
+                            : '${set.count}/$kTagSetMaxTagCount',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: set.isFull ? theme.colorScheme.error : theme.hintColor,
+                        ),
+                      ),
+                onTap: set.isFull ? null : () => Navigator.of(context).pop(set.number),
+              ),
+        ],
+      ),
+    );
+    if (target != null) {
+      backRoute();
+      widget.onMoveTagSet?.call(widget.tag, target);
+    }
   }
 
   void _updateWeight(int newWeight) {

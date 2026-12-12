@@ -28,7 +28,7 @@ class EHTagSetDialog extends StatefulWidget {
 
 class _EHTagSetDialogState extends State<EHTagSetDialog> {
   LoadingState _loadingState = LoadingState.idle;
-  List<({int number, String name})> _tagSets = [];
+  List<TagSetSummary> _tagSets = <TagSetSummary>[];
 
   bool remember = false;
 
@@ -40,6 +40,7 @@ class _EHTagSetDialogState extends State<EHTagSetDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
     return SimpleDialog(
       contentPadding: const EdgeInsets.only(top: 16, left: 12, right: 12, bottom: 16),
       title: Text('chooseTagSet'.tr),
@@ -53,14 +54,29 @@ class _EHTagSetDialogState extends State<EHTagSetDialog> {
         if (_loadingState == LoadingState.success)
           ..._tagSets
               .map(
-                (tagSet) => ListTile(
-                  title: Text(tagSet.name),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-                  trailing: tagSet.number == widget.currentTagSetNo
-                      ? Text('currentTagSet'.tr, style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor))
-                      : null,
-                  onTap: () => backRoute(result: (tagSetNo: tagSet.number, remember: remember)),
-                ),
+                (TagSetSummary tagSet) {
+                  final bool isCurrent = tagSet.number == widget.currentTagSetNo;
+                  final bool isFull = tagSet.isFull && !isCurrent;
+                  final String? countLabel = tagSet.count == null ? null : '${tagSet.count}/$kTagSetMaxTagCount';
+                  return ListTile(
+                    enabled: !isFull,
+                    title: Text(tagSet.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    subtitle: countLabel == null
+                        ? null
+                        : Text(
+                            isFull ? '$countLabel · ${'tagSetFull'.tr}' : countLabel,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: isFull ? theme.colorScheme.error : theme.hintColor,
+                            ),
+                          ),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                    trailing: isCurrent
+                        ? Text('currentTagSet'.tr, style: TextStyle(fontSize: 12, color: theme.hintColor))
+                        : null,
+                    onTap: isFull ? null : () => backRoute(result: (tagSetNo: tagSet.number, remember: remember)),
+                  );
+                },
               )
               .toList(),
         if (_loadingState == LoadingState.success && preferenceSetting.enableDefaultTagSet.isTrue)
@@ -82,7 +98,7 @@ class _EHTagSetDialogState extends State<EHTagSetDialog> {
       _loadingState = LoadingState.loading;
     });
 
-    ({List<({int number, String name})> tagSets, bool tagSetEnable, Color? tagSetBackgroundColor, List<WatchedTag> tags, String apikey}) pageInfo;
+    MyTagsPageInfo pageInfo;
     try {
       pageInfo = await ehRequest.requestMyTagsPage(
         parser: EHSpiderParser.myTagsPage2TagSetNamesAndTagSetsAndApikey,

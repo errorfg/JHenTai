@@ -5,15 +5,19 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:get/get.dart';
+import 'package:jhentai/src/extension/get_logic_extension.dart';
 import 'package:jhentai/src/pages/watched/watched_page_state.dart';
 
 import '../../enum/config_enum.dart';
 import '../../model/gallery.dart';
 import '../../model/search_config.dart';
+import '../../model/tag_set.dart';
 import '../../routes/routes.dart';
 import '../../service/local_config_service.dart';
 import '../../service/sync_service.dart';
 import '../../service/watched_progress_service.dart';
+import '../../setting/my_tags_setting.dart';
+import '../../setting/user_setting.dart';
 import '../../utils/route_util.dart';
 import '../../utils/toast_util.dart';
 import '../../widget/eh_context_menu.dart';
@@ -22,6 +26,14 @@ import '../base/base_page_logic.dart';
 import 'watched_card.dart';
 
 class WatchedPageLogic extends BasePageLogic {
+  static const String filterBarId = 'watchedFilterBarId';
+
+  /// Minimum visible items desired under a local filter before stopping auto-fetch.
+  static const int minVisibleItemsForFilter = 12;
+
+  /// Hard upper bound on consecutive automatic page fetches per user action.
+  static const int maxAutoFetchPages = 3;
+
   @override
   bool get useSearchConfig => true;
 
@@ -51,21 +63,109 @@ class WatchedPageLogic extends BasePageLogic {
   /// Set by tests.
   Duration positionDelay = const Duration(milliseconds: 800);
 
+  Worker? _tagSetsWorker;
+  int _autoFetchPagesUsed = 0;
+  bool _isAutoFetching = false;
+
   WatchedPageLogic() {
     state.scrollController.addListener(_onScroll);
   }
 
   @override
+  Future<void> onInit() async {
+    _tagSetsWorker = ever(myTagsSetting.revision, (_) => _onTagSetsChanged());
+    await super.onInit();
+  }
+
+  @override
   void onClose() {
+    _tagSetsWorker?.dispose();
     state.scrollController.removeListener(_onScroll);
     _positionTimer?.cancel();
     unawaited(watchedProgressService.flush());
     super.onClose();
   }
 
+  void _onTagSetsChanged() {
+    // If currently filtering by a tag set that was deleted or disabled, fall back to all.
+    if (state.filter.kind == WatchedGalleryFilterKind.tagSet) {
+      final OnlineTagSet? target = myTagsSetting.onlineTags[state.filter.tagSetNo];
+      if (target == null || !target.enable) {
+        state.filter = const WatchedGalleryFilter.all();
+      }
+    }
+    updateSafely([filterBarId, bodyId]);
+  }
+
+  /// Galleries currently visible after applying [state.filter] locally over [state.gallerys].
+  List<Gallery> get visibleGallerys {
+    if (state.filter.isAll) {
+      return state.gallerys;
+    }
+    return state.gallerys.where((Gallery g) => myTagsSetting.matchWatchedGallery(g).matches(state.filter)).toList();
+  }
+
+  void setFilter(WatchedGalleryFilter filter) {
+    if (state.filter == filter) {
+      return;
+    }
+    _forgetStretch();
+    _autoFetchPagesUsed = 0;
+    state.filter = filter;
+
+    if (!filter.isAll && userSetting.hasLoggedIn() && !myTagsSetting.hasLoadedOnlineTagSets) {
+      unawaited(myTagsSetting.refreshAllOnlineTagSets());
+    }
+
+    updateSafely([filterBarId, bodyId, loadingStateId]);
+    unawaited(_autoFetchIfNeeded());
+  }
+
+  /// More, asked for by hand (the button under a filtered list): the pages
+  /// fetched without being asked start over.
+  Future<void> loadMoreForFilter() async {
+    _autoFetchPagesUsed = 0;
+    await loadMore();
+  }
+
+  /// More, as the list asks for it each time its last card is built. Under
+  /// a filter that card may stay on screen whatever is loaded, a page adding
+  /// nothing that matches, and each load then builds it again: these count
+  /// towards [maxAutoFetchPages] like the pages fetched to fill the screen.
+  /// Past it, scrolling by hand or the button asks for more.
+  Future<void> loadMoreFromList() async {
+    if (!state.filter.isAll) {
+      if (_autoFetchPagesUsed >= maxAutoFetchPages) {
+        return;
+      }
+      _autoFetchPagesUsed++;
+    }
+    await loadMore();
+  }
+
+  Future<void> _autoFetchIfNeeded() async {
+    if (_isAutoFetching || state.filter.isAll) {
+      return;
+    }
+    _isAutoFetching = true;
+    try {
+      while (!state.filter.isAll &&
+          visibleGallerys.length < minVisibleItemsForFilter &&
+          state.nextGid != null &&
+          state.loadingState == LoadingState.idle &&
+          _autoFetchPagesUsed < maxAutoFetchPages) {
+        _autoFetchPagesUsed++;
+        await super.loadMore();
+      }
+    } finally {
+      _isAutoFetching = false;
+    }
+  }
+
   void _onScroll() {
     if (state.scrollController.hasClients && state.scrollController.position.userScrollDirection != ScrollDirection.idle) {
       _scrolledByUser = true;
+      _autoFetchPagesUsed = 0;
     }
   }
 
@@ -89,6 +189,13 @@ class WatchedPageLogic extends BasePageLogic {
       return;
     }
     _onScreen.add(gallery.gid);
+
+    // In filtered views, mark only the visible gallery itself as read without
+    // writing cross-item `older` pointers or overwriting global `lastPosition`.
+    if (!state.filter.isAll) {
+      watchedProgressService.markSingleRead(gallery);
+      return;
+    }
 
     final List<Gallery> gallerys = state.gallerys;
     final int index = gallerys.indexWhere((Gallery g) => g.gid == gallery.gid);
@@ -120,6 +227,9 @@ class WatchedPageLogic extends BasePageLogic {
 
   /// The gallery at the top of the screen is where the list was left.
   void _keepPosition() {
+    if (!state.filter.isAll) {
+      return;
+    }
     for (final Gallery gallery in state.gallerys) {
       if (_onScreen.contains(gallery.gid)) {
         watchedProgressService.setLastPosition(gallery);
@@ -138,24 +248,34 @@ class WatchedPageLogic extends BasePageLogic {
   @override
   Future<void> handleRefresh({String? updateId}) async {
     _forgetStretch();
+    _autoFetchPagesUsed = 0;
     await super.handleRefresh(updateId: updateId);
+    await _autoFetchIfNeeded();
   }
 
   @override
   Future<void> handleClearAndRefresh() async {
     _forgetStretch();
+    _autoFetchPagesUsed = 0;
     await super.handleClearAndRefresh();
   }
 
   @override
   Future<void> jumpPage(DateTime dateTime) async {
     _forgetStretch();
+    _autoFetchPagesUsed = 0;
     await super.jumpPage(dateTime);
+    await _autoFetchIfNeeded();
   }
 
   @override
   Future<void> jumpToGallery(int gid) async {
     _forgetStretch();
+    _autoFetchPagesUsed = 0;
+    if (!state.filter.isAll) {
+      state.filter = const WatchedGalleryFilter.all();
+      updateSafely([filterBarId]);
+    }
     await super.jumpToGallery(gid);
   }
 
@@ -181,7 +301,9 @@ class WatchedPageLogic extends BasePageLogic {
     if (pending != null && state.loadingState != LoadingState.loading) {
       _pendingGid = null;
       await jumpToGallery(pending);
+      return;
     }
+    await _autoFetchIfNeeded();
   }
 
   @override
@@ -224,5 +346,9 @@ class WatchedPageLogic extends BasePageLogic {
   void openProgress() {
     unawaited(syncService.syncWatchedProgress());
     toRoute(Routes.watchedProgress);
+  }
+
+  void openTagSets() {
+    toRoute(Routes.tagSets);
   }
 }

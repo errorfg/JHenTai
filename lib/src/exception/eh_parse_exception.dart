@@ -11,4 +11,4 @@ class EHParseException implements Exception {
   }
 }
 
-enum EHParseExceptionType { exceedLimit, unsupportedImagePageStyle, tagSetExceedLimit, getMetaDataFailed }
+enum EHParseExceptionType { exceedLimit, unsupportedImagePageStyle, tagSetExceedLimit, getMetaDataFailed, myTagsPageNotFound }

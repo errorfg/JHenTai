@@ -222,6 +222,18 @@ class WatchedProgressService extends GetxController with JHLifeCircleBeanErrorCa
 
   int get readCount => _read.length;
 
+  /// Marks a single gallery as read without linking it to any neighbor via
+  /// [WatchedGallery.older]. Used in locally filtered views so galleries hidden
+  /// between two visible cards are never bridged across and falsely marked read.
+  void markSingleRead(Gallery gallery) {
+    if (_read.containsKey(gallery.gid)) {
+      return;
+    }
+    _read[gallery.gid] = WatchedGallery.of(gallery, DateTime.now().toUtc());
+    _dirty.add(gallery.gid);
+    _scheduleFlush();
+  }
+
   /// The galleries [from] to [to] of [gallerys] (the list as shown; either
   /// order) were scrolled past one after another: each is read, and each
   /// two next to each other are one stretch. A read gallery shown right

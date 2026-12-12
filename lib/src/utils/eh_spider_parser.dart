@@ -773,15 +773,44 @@ class EHSpiderParser {
     );
   }
 
-  static ({List<({int number, String name})> tagSets, bool tagSetEnable, Color? tagSetBackgroundColor, List<WatchedTag> tags, String apikey})
-      myTagsPage2TagSetNamesAndTagSetsAndApikey(Headers headers, dynamic data) {
+  static ({String name, int? count}) parseTagSetOptionLabel(String rawLabel) {
+    final String trimmed = rawLabel.trim();
+    final RegExpMatch? match = RegExp(r'^(.*?)\s*\((\d+)\)\s*$').firstMatch(trimmed);
+    if (match != null) {
+      final String name = match.group(1)!.trim();
+      final int? count = int.tryParse(match.group(2)!);
+      if (name.isNotEmpty && count != null) {
+        return (name: name, count: count);
+      }
+    }
+    return (name: trimmed, count: null);
+  }
+
+  static MyTagsPageInfo myTagsPage2TagSetNamesAndTagSetsAndApikey(Headers headers, dynamic data) {
     Document document = parse(data as String);
 
-    List<Element> options = document.querySelectorAll('#tagset_outer > div > select > option');
-    List<({int number, String name})> tagSets = options.map((o) => (number: int.parse(o.attributes['value']!), name: o.text)).toList();
+    List<Element> options = document.querySelectorAll('#tagset_outer select option');
+    int? selectedTagSetNo;
+    List<TagSetSummary> tagSets = <TagSetSummary>[];
+    for (final Element o in options) {
+      final int? number = int.tryParse(o.attributes['value'] ?? '');
+      if (number == null) {
+        continue;
+      }
+      if (o.attributes.containsKey('selected')) {
+        selectedTagSetNo = number;
+      }
+      final ({String name, int? count}) parsed = parseTagSetOptionLabel(o.text);
+      tagSets.add(TagSetSummary(number: number, name: parsed.name, count: parsed.count));
+    }
+
+    int currentTagSetNo = selectedTagSetNo ?? (tagSets.isNotEmpty ? tagSets.first.number : 1);
 
     bool tagSetEnable = document.querySelector('#tagset_enable[checked]') != null;
     Color? tagSetBackgroundColor = aRGBString2Color(document.querySelector('#tagcolor')?.attributes['value']);
+
+    bool canCreate = document.querySelector('input[onclick*="do_tagset_create"]:not([disabled]), button[onclick*="do_tagset_create"]:not([disabled])') != null;
+    bool canDelete = document.querySelector('input[onclick*="do_tagset_delete"]:not([disabled]), button[onclick*="do_tagset_delete"]:not([disabled])') != null;
 
     List<Element> tagDivs = document.querySelectorAll('#usertags_outer > div');
     List<WatchedTag> tags = tagDivs.where((element) => element.id != 'usertag_0').map(
@@ -804,14 +833,53 @@ class EHSpiderParser {
       },
     ).toList();
 
-    String apikey = RegExp(r'apikey = \"(.*)\"').firstMatch(document.querySelector('#outer > script:nth-child(1)')!.text)!.group(1)!;
+    String apikey = '';
+    String? jsTagSetName;
+    for (final Element script in document.querySelectorAll('script')) {
+      final String text = script.text;
+      if (apikey.isEmpty) {
+        final RegExpMatch? m = RegExp(r'apikey\s*=\s*"([^"]*)"').firstMatch(text);
+        if (m != null) {
+          apikey = m.group(1)!;
+        }
+      }
+      if (jsTagSetName == null) {
+        final RegExpMatch? m = RegExp(r'var\s+tagset_name\s*=\s*"((?:[^"\\]|\\.)*)"').firstMatch(text);
+        if (m != null) {
+          try {
+            jsTagSetName = jsonDecode('"${m.group(1)!}"') as String;
+          } catch (_) {
+            jsTagSetName = m.group(1)!;
+          }
+        }
+      }
+    }
 
-    return (
+    // Every /mytags page has both; another page answered in its place (a
+    // login that has run out, for one) must fail, not read as an empty set.
+    if (tagSets.isEmpty || apikey.isEmpty) {
+      throw EHParseException(type: EHParseExceptionType.myTagsPageNotFound, message: 'parseFailed'.tr, shouldPauseAllDownloadTasks: false);
+    }
+
+    tagSets = tagSets.map((TagSetSummary summary) {
+      if (summary.number != currentTagSetNo) {
+        return summary;
+      }
+      return summary.copyWith(
+        name: jsTagSetName ?? summary.name,
+        count: summary.count ?? tags.length,
+      );
+    }).toList();
+
+    return MyTagsPageInfo(
+      currentTagSetNo: currentTagSetNo,
       tagSets: tagSets,
       tagSetEnable: tagSetEnable,
       tagSetBackgroundColor: tagSetBackgroundColor,
       tags: tags,
       apikey: apikey,
+      canCreate: canCreate,
+      canDelete: canDelete,
     );
   }
 
