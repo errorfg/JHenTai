@@ -3719,8 +3719,9 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
 
     // Parse tags
     LinkedHashMap<String, List<GalleryTag>> tags = LinkedHashMap();
-    var tagElements = detailDoc.querySelectorAll('.tagshow');
-    // Each `.tagshow` is the link of a tag itself.
+    // Each `.tagshow` under `.addtags` is the link of a tag itself. A
+    // collection lists its chapters with the same class further down.
+    var tagElements = detailDoc.querySelectorAll('.addtags a.tagshow');
     for (var tagEl in tagElements) {
       String tagName = tagEl.text.trim();
       if (tagName.isEmpty) {
