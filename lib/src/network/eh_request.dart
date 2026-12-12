@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_socks_proxy/socks_proxy.dart';
 import 'package:collection/collection.dart';
+import 'package:jhentai/src/network/wnacg_series.dart';
 import 'package:get/get_rx/src/rx_types/rx_types.dart';
 import 'package:get/get_rx/src/rx_workers/rx_workers.dart';
 import 'package:get/get_utils/src/extensions/internacionalization.dart';
@@ -89,6 +90,13 @@ class EHRequest with JHLifeCircleBeanErrorCatch implements JHLifeCircleBean {
   static const String _wnDefaultDomain = 'www.wn07.ru';
   static const int _wnThumbnailsPerPage = 40;
   final Map<int, _WnacgGalleryCache> _wnGalleryCache = {};
+
+  /// The collection each chapter was listed by, for the chapters of the
+  /// collections opened in this run.
+  final Map<int, WnacgCollection> _wnCollectionOfChapter = {};
+
+  /// wnacg galleries reached from a collection, as its chapters.
+  final WnacgSeriesSource wnacgSeries = WnacgSeriesSource();
 
   List<Cookie> get cookies => List.unmodifiable(_cookieManager.cookies);
 
@@ -700,6 +708,7 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
       return _requestWnDetailPage(
         galleryUrl: galleryUrl,
         thumbnailsPageIndex: thumbnailsPageIndex,
+        useCache: useCacheIfAvailable,
         parser: parser,
       );
     }
@@ -3652,9 +3661,19 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
   Future<T> _requestWnDetailPage<T>({
     required String galleryUrl,
     int thumbnailsPageIndex = 0,
+    bool useCache = true,
     required HtmlParser<T> parser,
   }) async {
     GalleryUrl parsedUrl = GalleryUrl.parseStored(galleryUrl);
+    if (!useCache && parser == EHSpiderParser.detailPage2GalleryAndDetailAndApikey) {
+      // The page is asked for again: so is the collection that lists this
+      // gallery, which may have got chapters since.
+      _wnGalleryCache.remove(parsedUrl.gid);
+      WnacgCollection? collection = _wnCollectionOfChapter[parsedUrl.gid];
+      if (collection != null) {
+        await wnacgCollection(collection.id, refresh: true);
+      }
+    }
     _WnacgGalleryCache cache = await _getWnGalleryCache(parsedUrl.gid);
 
     if (parser == EHSpiderParser.detailPage2GalleryAndDetailAndApikey) {
@@ -3711,11 +3730,18 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
     String category = labels.isNotEmpty
         ? labels.first.text.trim().replaceFirst('分類：', '')
         : 'Manga';
-    int? detailImageCount = labels.length > 1
-        ? int.tryParse(
-            labels[1].text.trim().replaceFirst('頁數：', '').replaceAll('P', ''),
-          )
-        : null;
+    // A collection has `章節：` here instead, and no pages of its own.
+    String? pageCountLabel = labels
+        .map((html_dom.Element label) => label.text.trim())
+        .firstWhereOrNull((String text) => text.startsWith('頁數：'));
+    int? detailImageCount = pageCountLabel == null
+        ? null
+        : int.tryParse(
+            pageCountLabel.replaceFirst('頁數：', '').replaceAll('P', '').trim(),
+          );
+    bool isCollection = labels.any(
+      (html_dom.Element label) => label.text.trim().startsWith('章節：'),
+    );
 
     // Parse tags
     LinkedHashMap<String, List<GalleryTag>> tags = LinkedHashMap();
@@ -3744,19 +3770,42 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
       uploader = null;
     }
 
-    // Fetch gallery page (image list)
-    String galleryPageUrl = 'https://$_wnDomain/photos-gallery-aid-$aid.html';
-    Response galleryResponse = await _getWithErrorHandler(
-      galleryPageUrl,
-      options: Options(headers: {'Referer': 'https://$_wnDomain/'}),
-    );
+    List<WnacgChapterRef> chapters = isCollection
+        ? await _getWnChapters(aid, detailDoc)
+        : const [];
 
-    String galleryHtml = galleryResponse.data.toString();
-    List<_WnacgImageInfo> imageInfos = _parseWnImageList(galleryHtml);
+    // Fetch gallery page (image list). That of a collection only holds the
+    // site's placeholder image.
+    List<_WnacgImageInfo> imageInfos = const [];
+    if (chapters.isEmpty) {
+      String galleryPageUrl = 'https://$_wnDomain/photos-gallery-aid-$aid.html';
+      Response galleryResponse = await _getWithErrorHandler(
+        galleryPageUrl,
+        options: Options(headers: {'Referer': 'https://$_wnDomain/'}),
+      );
+
+      String galleryHtml = galleryResponse.data.toString();
+      imageInfos = _parseWnImageList(galleryHtml);
+    }
+
+    WnacgCollection? collection = chapters.isEmpty
+        ? null
+        : WnacgCollection(
+            id: aid,
+            title: title,
+            uploader: uploader,
+            chapters: chapters,
+          );
+    if (collection != null) {
+      for (WnacgChapterRef chapter in chapters) {
+        _wnCollectionOfChapter[chapter.aid] = collection;
+      }
+    }
 
     _WnacgGalleryCache cache = _WnacgGalleryCache(
       aid: aid,
-      galleryUrl: GalleryUrl(isEH: true, isWN: true, gid: aid, token: 'wnacg'),
+      galleryUrl: wnacgGalleryUrl(aid),
+      collection: collection,
       imageInfos: imageInfos,
       title: title,
       cover: cover,
@@ -3769,6 +3818,110 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
 
     _wnGalleryCache[aid] = cache;
     return cache;
+  }
+
+  /// The chapters a collection lists, in reading order: 12 to a page, the
+  /// first of which is [firstPage].
+  Future<List<WnacgChapterRef>> _getWnChapters(
+    int aid,
+    html_dom.Document firstPage,
+  ) async {
+    const String selector = 'div.sr_compact a.tagshow[data-chid]';
+    html_dom.Element? list = firstPage.querySelector('#sr_pub');
+
+    int total = int.tryParse(list?.attributes['data-total'] ?? '') ?? 0;
+    int perPage = int.tryParse(list?.attributes['data-per'] ?? '') ?? 0;
+    int lastPage = total > 0 && perPage > 0 ? (total / perPage).ceil() : 1;
+    // Where the list does not say, the highest page its paginator links to.
+    for (html_dom.Element link in firstPage.querySelectorAll(
+      'div.f_left.paginator a[href]',
+    )) {
+      int? page = int.tryParse(
+        RegExp(r'photos-index-aid-\d+-page-(\d+)\.html')
+                .firstMatch(link.attributes['href'] ?? '')
+                ?.group(1) ??
+            '',
+      );
+      if (page != null && page > lastPage) {
+        lastPage = page;
+      }
+    }
+
+    List<html_dom.Element> elements = firstPage.querySelectorAll(selector);
+    for (int page = 2; page <= lastPage; page++) {
+      Response response = await _getWithErrorHandler(
+        'https://$_wnDomain/photos-index-aid-$aid-page-$page.html',
+        options: Options(headers: {'Referer': 'https://$_wnDomain/'}),
+      );
+      elements.addAll(
+        html_parser.parse(response.data.toString()).querySelectorAll(selector),
+      );
+    }
+
+    Set<int> seen = {};
+    List<WnacgChapterRef> chapters = [];
+    for (html_dom.Element element in elements) {
+      int? chapterAid = int.tryParse(element.attributes['data-chid'] ?? '');
+      if (chapterAid == null || !seen.add(chapterAid)) {
+        continue;
+      }
+      String? date = RegExp(
+        r'\d{4}-\d{2}-\d{2}',
+      ).firstMatch(element.attributes['title'] ?? '')?.group(0);
+      chapters.add(
+        WnacgChapterRef(
+          aid: chapterAid,
+          name: element.text.trim(),
+          date: date == null ? null : DateTime.tryParse(date),
+        ),
+      );
+    }
+
+    // The site lists them last first for a reader who chose so.
+    return list?.attributes['data-order'] == 'desc'
+        ? chapters.reversed.toList()
+        : chapters;
+  }
+
+  /// The wnacg collection at [aid], asked from the site unless cached
+  /// ([refresh]: asked again); null when [aid] is a gallery of its own.
+  Future<WnacgCollection?> wnacgCollection(int aid, {bool refresh = false}) async {
+    if (refresh) {
+      _wnGalleryCache.remove(aid);
+    }
+    return (await _getWnGalleryCache(aid)).collection;
+  }
+
+  /// The collection that listed [chapterAid], among those opened in this run.
+  WnacgCollection? wnacgCollectionOfChapter(int chapterAid) =>
+      _wnCollectionOfChapter[chapterAid];
+
+  /// The collection [aid] as a list entry (for the favorites), once it has
+  /// been opened in this run.
+  Gallery? wnacgCollectionGallery(int aid) {
+    _WnacgGalleryCache? cache = _wnGalleryCache[aid];
+    return cache?.collection == null
+        ? null
+        : _buildWnGalleryDetail(cache!).toGallery();
+  }
+
+  /// The title and the pages of the wnacg gallery [aid].
+  Future<WnacgGalleryPages> wnacgGalleryPages(int aid) async {
+    _WnacgGalleryCache cache = await _getWnGalleryCache(aid);
+    List<GalleryThumbnail> thumbnails = [];
+    for (int page = 0; ; page++) {
+      List<GalleryThumbnail> part = _buildWnThumbnails(cache, page);
+      if (part.isEmpty) {
+        break;
+      }
+      thumbnails.addAll(part);
+    }
+    // As many pages as the gallery's own page says it has, which is what its
+    // details show; the image list may hold an entry more.
+    if (cache.imageCount > 0 && cache.imageCount < thumbnails.length) {
+      thumbnails = thumbnails.sublist(0, cache.imageCount);
+    }
+    return WnacgGalleryPages(title: cache.title, thumbnails: thumbnails);
   }
 
   List<_WnacgImageInfo> _parseWnImageList(String html) {
@@ -4097,6 +4250,9 @@ class _WnacgImageInfo {
 class _WnacgGalleryCache {
   final int aid;
   final GalleryUrl galleryUrl;
+
+  /// When this is a collection: its chapters.
+  final WnacgCollection? collection;
   final List<_WnacgImageInfo> imageInfos;
   final String title;
   final String cover;
@@ -4109,6 +4265,7 @@ class _WnacgGalleryCache {
   const _WnacgGalleryCache({
     required this.aid,
     required this.galleryUrl,
+    this.collection,
     required this.imageInfos,
     required this.title,
     required this.cover,
