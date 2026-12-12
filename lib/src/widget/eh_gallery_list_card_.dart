@@ -9,6 +9,7 @@ import 'package:get/get.dart';
 import 'package:jhentai/src/service/jm_reading_service.dart';
 import 'package:jhentai/src/widget/series_chapter_dialog.dart';
 import 'package:jhentai/src/network/tachi/tachi_source.dart';
+import 'package:jhentai/src/network/wnacg_series.dart';
 import 'package:jhentai/src/config/ui_config.dart';
 import 'package:jhentai/src/extension/widget_extension.dart';
 import 'package:jhentai/src/model/gallery.dart';
@@ -216,6 +217,15 @@ class EHGalleryListCard extends StatelessWidget {
         builder: (BuildContext context, SeriesProgress? album) => _buildGalleryInfoFooter(context, album),
       );
     }
+    // So does a wnacg collection once it has been opened; any other wnacg
+    // gallery has no such record and shows its own progress.
+    if (gallery.galleryUrl.isWN) {
+      return SeriesProgressBuilder(
+        reading: wnacgReadingService,
+        seriesId: gallery.galleryUrl.gid,
+        builder: (BuildContext context, SeriesProgress? album) => _buildGalleryInfoFooter(context, album),
+      );
+    }
     return _buildGalleryInfoFooter(context, null);
   }
 
@@ -234,7 +244,10 @@ class EHGalleryListCard extends StatelessWidget {
             if (downloaded) _buildDownloadIcon(context).marginOnly(right: 4),
             if (gallery.isFavorite) _buildFavoriteIcon().marginOnly(right: 4),
             if (gallery.language != null) _buildLanguage(context).marginOnly(right: 4),
-            if (gallery.pageCount != null) _buildPageCount(context),
+            if (gallery.pageCount != null)
+              _buildPageCount(context)
+            else if (gallery.chapterCount != null)
+              _buildChapterCount(context),
           ],
         ),
         const SizedBox(height: 2),
@@ -344,6 +357,12 @@ class EHGalleryListCard extends StatelessWidget {
 
   Text _buildPageCount(BuildContext context) =>
       Text(gallery.pageCount.toString() + 'P', style: TextStyle(fontSize: UIConfig.galleryCardTextSize, color: UIConfig.galleryCardTextColor(context)));
+
+  /// Of a wnacg collection, in place of the pages it does not have.
+  Text _buildChapterCount(BuildContext context) => Text(
+        'chapterCountShort'.trParams(<String, String>{'count': gallery.chapterCount.toString()}),
+        style: TextStyle(fontSize: UIConfig.galleryCardTextSize, color: UIConfig.galleryCardTextColor(context)),
+      );
 
   Text _buildLanguage(BuildContext context) {
     return Text(

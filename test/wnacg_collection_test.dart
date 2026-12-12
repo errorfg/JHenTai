@@ -2,7 +2,9 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:jhentai/src/model/gallery.dart';
 import 'package:jhentai/src/model/gallery_detail.dart';
+import 'package:jhentai/src/model/gallery_page.dart';
 import 'package:jhentai/src/model/gallery_tag.dart';
 import 'package:jhentai/src/model/gallery_thumbnail.dart';
 import 'package:jhentai/src/model/series.dart';
@@ -115,6 +117,39 @@ String _imageList(int aid, int pageCount) =>
     'document.writeln("		var imglist = [${[for (int i = 1; i <= pageCount; i++) r'{ url: fast_img_host+\"//img.example.test/data/' '$aid/$i' r'.jpg\", caption: \"[' '$i' r']\"}'].join(',')}'
     r',{ url: fast_img_host+\"/themes/weitu/images/bg/shoucang.jpg\", caption: \"喜歡紳士漫畫的同學請加入收藏哦！\"}];");';
 
+/// A list of the site: a collection is marked 合集 and says how many
+/// chapters it has; a gallery says how many images. The time is a date.
+const String _listPage = '''
+<html><body>
+<div id="bodywrap"><div class="gallary_wrap"><ul class="cc">
+<li class="li gallary_item">
+    <div class="pic_box cate-10">
+        <a href="/photos-index-aid-500.html" title="The collected book"><img alt="x" src="//t.example.test/data/t/0500.jpg" /></a><span class="sr_tags"><span class="sr_ctag">合集</span></span>
+    </div>
+    <div class="info">
+        <div class="title"><a href="/photos-index-aid-500.html" title="The collected book">The collected book</a></div>
+        <div class="info_col">
+            14話，
+                更新於2026-12-13
+        </div>
+    </div>
+</li>
+<li class="li gallary_item">
+    <div class="pic_box cate-10">
+        <a href="/photos-index-aid-601.html" title="The book, part 601"><img alt="x" src="//t.example.test/data/t/601.jpg" /></a>
+    </div>
+    <div class="info">
+        <div class="title"><a href="/photos-index-aid-601.html" title="The book, part 601">The book, part 601</a></div>
+        <div class="info_col">
+            26張圖片，
+                創建於2026-12-12
+        </div>
+    </div>
+</li>
+</ul></div></div>
+</body></html>
+''';
+
 Map<String, String> _site({int total = 14}) => <String, String>{
       '$_host/photos-index-aid-500.html': _collectionPage(chapters: <int>[for (int i = 601; i <= 612; i++) i], total: total),
       '$_host/photos-index-aid-500-page-2.html': _collectionPage(chapters: <int>[for (int i = 613; i < 601 + total; i++) i], firstNumber: 13, total: total),
@@ -136,6 +171,28 @@ void main() {
   setUp(() {
     log = _SilentLogService();
     open(_site());
+  });
+
+  test('in a list, a collection says how many chapters it has where a gallery says its pages', () async {
+    open(<String, String>{'$_host/albums-index-page-1.html': _listPage});
+    final GalleryPageInfo page = await requests.requestGalleryPage(
+      url: '$_host/albums.html',
+      parser: EHSpiderParser.galleryPage2GalleryPageInfo,
+    );
+
+    final Gallery collection = page.gallerys[0];
+    expect(collection.gid, 500);
+    expect(collection.chapterCount, 14);
+    expect(collection.pageCount, isNull);
+    expect(collection.publishTime, '2026-12-13 00:00');
+
+    final Gallery gallery = page.gallerys[1];
+    expect(gallery.chapterCount, isNull);
+    expect(gallery.pageCount, 26);
+    expect(gallery.publishTime, '2026-12-12 00:00');
+
+    expect(Gallery.fromJson(collection.toJson()).chapterCount, 14, reason: 'kept with a favorite');
+    expect(gallery.toJson().containsKey('chapterCount'), isFalse);
   });
 
   test('a collection lists all its chapters in reading order, over the pages of its list', () async {

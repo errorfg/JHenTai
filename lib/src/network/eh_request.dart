@@ -3507,9 +3507,8 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
       int aid = int.parse(aidMatch.group(1)!);
       String title = titleLink.text.trim();
       String infoText = item.querySelector('.info_col')?.text.trim() ?? '';
-      ({int? pageCount, String publishTime}) meta = _parseWnSearchMeta(
-        infoText,
-      );
+      ({int? pageCount, int? chapterCount, String publishTime}) meta =
+          _parseWnSearchMeta(infoText);
 
       var img = item.querySelector('img');
       String coverUrl = '';
@@ -3531,6 +3530,7 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
           category: 'Manga',
           cover: GalleryImage(url: coverUrl),
           pageCount: meta.pageCount,
+          chapterCount: meta.chapterCount,
           rating: 0,
           hasRated: false,
           favoriteTagIndex: null,
@@ -3631,20 +3631,32 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
     return _stripTrailingExactMarker(tag);
   }
 
-  ({int? pageCount, String publishTime}) _parseWnSearchMeta(String infoText) {
+  /// What a list entry says below its title: `26張圖片，創建於2026-12-13`, or
+  /// for a collection `6話，更新於2026-12-13`. The time of day is there on
+  /// some lists only.
+  ({int? pageCount, int? chapterCount, String publishTime}) _parseWnSearchMeta(
+    String infoText,
+  ) {
     int? pageCount = int.tryParse(
       RegExp(r'(\d+)\s*張圖片').firstMatch(infoText)?.group(1) ?? '',
+    );
+    int? chapterCount = int.tryParse(
+      RegExp(r'(\d+)\s*話').firstMatch(infoText)?.group(1) ?? '',
     );
 
     String publishTime = '';
     RegExpMatch? timeMatch = RegExp(
-      r'創建於(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2})(?::\d{2})?',
+      r'(?:創建於|更新於)\s*(\d{4}-\d{2}-\d{2})(?:\s+(\d{2}:\d{2}))?',
     ).firstMatch(infoText);
     if (timeMatch != null) {
-      publishTime = timeMatch.group(1)!.replaceAll(RegExp(r'\s+'), ' ').trim();
+      publishTime = '${timeMatch.group(1)!} ${timeMatch.group(2) ?? '00:00'}';
     }
 
-    return (pageCount: pageCount, publishTime: publishTime);
+    return (
+      pageCount: pageCount,
+      chapterCount: chapterCount,
+      publishTime: publishTime,
+    );
   }
 
   String _parseWnDetailPublishTime(String html) {
@@ -3902,7 +3914,9 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
     _WnacgGalleryCache? cache = _wnGalleryCache[aid];
     return cache?.collection == null
         ? null
-        : _buildWnGalleryDetail(cache!).toGallery();
+        : _buildWnGalleryDetail(
+            cache!,
+          ).toGallery().copyWith(chapterCount: cache.collection!.chapters.length);
   }
 
   /// The title and the pages of the wnacg gallery [aid].

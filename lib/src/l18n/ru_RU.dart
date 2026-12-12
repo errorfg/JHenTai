@@ -1148,6 +1148,7 @@ class ru_RU {
       'noNextBook': 'Это последняя книга',
       'noPreviousBook': 'Это первая книга',
       'chapters': 'Главы',
+      'chapterCountShort': '@count гл.',
       'markAsRead': 'Отметить как прочитанное',
       'markAsUnread': 'Отметить как непрочитанное',
       'markPreviousChaptersRead': 'Отметить предыдущие главы как прочитанные',
