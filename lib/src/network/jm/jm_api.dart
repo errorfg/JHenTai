@@ -78,19 +78,22 @@ class JmApi {
   static const Duration prepareRetryDelay = Duration(seconds: 30);
 
   static const List<String> builtInApiDomains = <String>[
-    'www.cdnhjk.net',
-    'www.cdngwc.cc',
     'www.cdngwc.net',
     'www.cdngwc.club',
+    'www.cdnutc.club',
+    'www.cdnutc.cc',
+    'www.cdnutc.me',
   ];
 
   static const List<String> imageDomains = <String>[
     'cdn-msp.jmapiproxy1.cc',
     'cdn-msp.jmapiproxy2.cc',
-    'cdn-msp2.jmapiproxy2.cc',
-    'cdn-msp3.jmapiproxy2.cc',
-    'cdn-msp.jmapinodeudzn.net',
-    'cdn-msp3.jmapinodeudzn.net',
+    'cdn-msp.jmapiproxy3.cc',
+    'cdn-msp2.jmapiproxy3.cc',
+    'cdn-msp.jmdanjonproxy.vip',
+    'cdn-msp2.jmdanjonproxy.vip',
+    'cdn-msp.jmdanjonproxy.xyz',
+    'cdn-msp12.jmdanjonproxy.xyz',
   ];
 
   static const List<String> _domainServers = <String>[

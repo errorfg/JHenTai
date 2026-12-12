@@ -6,7 +6,7 @@ import 'package:pointycastle/export.dart';
 
 /// Request signing and response decryption of the JM mobile API.
 abstract final class JmCrypto {
-  static const String appVersion = '2.1.7';
+  static const String appVersion = '2.1.15';
   static const String tokenSecret = '185Hcomic3PAPP7R';
 
   /// `/chapter_view_template` rejects [tokenSecret] with 403.
