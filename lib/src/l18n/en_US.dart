@@ -343,6 +343,10 @@ class en_US {
 
       /// Layout
       'layoutMode': 'Layout Mode',
+      'layoutFollowOrientation': 'Layout follows orientation',
+      'layoutFollowOrientationHint': 'Use different layouts in portrait and landscape',
+      'portraitLayout': 'Portrait layout',
+      'landscapeLayout': 'Landscape layout',
       'showRotationFAB': 'Show Rotation Button',
       'showRotationFABHint':
           'When the device is turned away from the screen\'s orientation, a button shows at the bottom left for 5 seconds; tap it to turn the screen with the device. On iPad only the app\'s interface turns; the status bar stays',
@@ -430,6 +434,7 @@ class en_US {
       'showGalleryTagVoteStatusHint':
           'Include confidence, skepticism and incorrect',
       'showComments': 'Show Comments',
+      'showCommentsHint': 'When disabled, comments are hidden in details page, but you can still tap All Comments to view them',
       'showAllComments': 'Show All Comments',
       'showAllCommentsHint':
           'By default only the 45 highest scoring and 5 most recent comments will be shown',
@@ -775,6 +780,8 @@ class en_US {
       'enableDoubleTapToScaleUp': 'Enable Double Tap to Scale up',
       'enableTapDragToScaleUp': 'Enable Tap Drag to Scale up',
       'enableBottomMenu': 'Enable Bottom Menu',
+      'enableAutoSwitchGallery': 'Read Downloaded Galleries Continuously',
+      'enableAutoSwitchGalleryHint': 'Reading a gallery from the download page, the buttons to the previous and next book in the read page open the galleries before and after it in the download list. Works for downloads, archives and local galleries',
       'disableGestureWhenScrolling': 'Disable Gesture When Scrolling',
       'turnPageMode': 'Turn Page Mode',
       'turnPageModeHint': 'To next screen or next image',

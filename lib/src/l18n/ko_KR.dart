@@ -337,6 +337,10 @@ class ko_KR {
 
       /// Layout
       'layoutMode': '레이아웃 모드',
+      'layoutFollowOrientation': '화면 방향별 레이아웃',
+      'layoutFollowOrientationHint': '세로 및 가로 화면에서 서로 다른 레이아웃 사용',
+      'portraitLayout': '세로 레이아웃',
+      'landscapeLayout': '가로 레이아웃',
       'showRotationFAB': '회전 버튼 표시',
       'showRotationFABHint': '기기를 화면과 다른 방향으로 돌리면 왼쪽 아래에 버튼이 5초간 표시되며, 누르면 화면이 기기 방향으로 회전합니다. iPad에서는 앱 화면만 회전하고 상태 표시줄은 그대로입니다',
       'rotateToLandscape': '가로로 전환',
@@ -422,6 +426,7 @@ class ko_KR {
       'showGalleryTagVoteStatusHint':
           'Include confidence, skepticism and incorrect',
       'showComments': 'Show Comments',
+      'showCommentsHint': 'When disabled, comments are hidden in details page, but you can still tap All Comments to view them',
       'showAllComments': 'Show All Comments',
       'showAllCommentsHint':
           'By default only the 45 highest scoring and 5 most recent comments will be shown',
@@ -611,6 +616,8 @@ class ko_KR {
       'enableDoubleTapToScaleUp': '두 번 터치해 확대 사용',
       'enableTapDragToScaleUp': 'Enable Tap Drag to Scale up',
       'enableBottomMenu': 'Enable Bottom Menu',
+      'enableAutoSwitchGallery': '다운로드한 갤러리 이어서 읽기',
+      'enableAutoSwitchGalleryHint': '다운로드 페이지에서 갤러리를 읽을 때 읽기 페이지의 「이전 권」「다음 권」 버튼으로 다운로드 목록의 이전·다음 갤러리를 엽니다. 갤러리 다운로드, 아카이브, 로컬 갤러리에서 작동합니다',
       'disableGestureWhenScrolling': 'Disable Gesture When Scrolling',
       'turnPageMode': '페이지 넘기기 모드',
       'turnPageModeHint': '화면 기준 혹은 이미지 기준',

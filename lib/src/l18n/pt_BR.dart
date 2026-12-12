@@ -349,6 +349,10 @@ class pt_BR {
 
       /// Layout
       'layoutMode': 'Modo de layout',
+      'layoutFollowOrientation': 'Layout segue a orientação',
+      'layoutFollowOrientationHint': 'Usar layouts diferentes em retrato e paisagem',
+      'portraitLayout': 'Layout em retrato',
+      'landscapeLayout': 'Layout em paisagem',
       'showRotationFAB': 'Mostrar botão de rotação',
       'showRotationFABHint':
           'Quando o dispositivo é girado para uma orientação diferente da tela, um botão aparece no canto inferior esquerdo por 5 segundos; toque nele para girar a tela junto com o dispositivo. No iPad, só a interface do app gira; a barra de status fica como está',
@@ -439,6 +443,7 @@ class pt_BR {
       'showGalleryTagVoteStatusHint':
           'Include confidence, skepticism and incorrect',
       'showComments': 'Show Comments',
+      'showCommentsHint': 'When disabled, comments are hidden in details page, but you can still tap All Comments to view them',
       'showAllComments': 'Show All Comments',
       'showAllCommentsHint':
           'By default only the 45 highest scoring and 5 most recent comments will be shown',
@@ -642,6 +647,8 @@ class pt_BR {
       'enableTapDragToScaleUp': 'Enable Tap Drag to Scale up',
       'disableGestureWhenScrolling': 'Disable Gesture When Scrolling',
       'enableBottomMenu': 'Enable Bottom Menu',
+      'enableAutoSwitchGallery': 'Ler galerias baixadas em sequência',
+      'enableAutoSwitchGalleryHint': 'Ao ler uma galeria da página de downloads, os botões «Livro anterior» e «Próximo livro» da página de leitura abrem a galeria anterior ou a seguinte da lista de downloads. Funciona para downloads, arquivos e galerias locais',
       'turnPageMode': 'Modo de virar página',
       'turnPageModeHint': 'Para a próxima tela ou próxima imagem',
       'enableImageMaxKilobytes': 'Enable Image Compression',

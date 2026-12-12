@@ -6,19 +6,15 @@ import 'package:jhentai/src/extension/string_extension.dart';
 import 'package:path/path.dart';
 
 import '../../../../config/ui_config.dart';
-import '../../../../enum/config_enum.dart';
-import '../../../../model/gallery_image.dart';
 import '../../../../model/read_page_info.dart';
-import '../../../../routes/routes.dart';
-import '../../../../service/local_config_service.dart';
 import '../../../../service/local_gallery_service.dart';
 import '../../../../setting/read_setting.dart';
 import '../../../../utils/process_util.dart';
-import '../../../../utils/route_util.dart' as route;
 import '../../../../utils/toast_util.dart';
 import '../../../../widget/eh_alert_dialog.dart';
 import '../../../../widget/eh_context_menu.dart';
 import '../../../../widget/loading_state_indicator.dart';
+import '../../../../utils/downloaded_gallery_reader.dart';
 
 mixin LocalGalleryDownloadPageLogicMixin on GetxController {
   final String bodyId = 'bodyId';
@@ -90,31 +86,15 @@ mixin LocalGalleryDownloadPageLogicMixin on GetxController {
         readSetting.thirdPartyViewerPath.value != null) {
       openThirdPartyViewer(gallery.path);
     } else {
-      String? string = await localConfigService.read(
-          configKey: ConfigEnum.readIndexRecord,
-          subConfigKey: gallery.cover.path!);
-      int readIndexRecord = (string == null ? 0 : (int.tryParse(string) ?? 0));
-
-      List<GalleryImage> images;
+      final ReadPageInfo info;
       try {
-        images = await localGalleryService.getGalleryImages(gallery);
+        info = await readPageInfoOfLocalGallery(gallery);
       } catch (e) {
         toast(e.toString(), isShort: false);
         return;
       }
 
-      route.toRoute(
-        Routes.read,
-        arguments: ReadPageInfo(
-          mode: ReadMode.local,
-          galleryTitle: gallery.title,
-          initialIndex: readIndexRecord,
-          pageCount: images.length,
-          readProgressRecordStorageKey: gallery.cover.path!,
-          images: images,
-          useSuperResolution: false,
-        ),
-      );
+      openReaderInTurn(info);
     }
   }
 

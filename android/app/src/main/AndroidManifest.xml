@@ -22,6 +22,13 @@
                     android:name="io.flutter.embedding.android.NormalTheme"
                     android:resource="@style/NormalTheme"
             />
+            <!-- Links are handled by receive_sharing_intent. Flutter's own deep linking (on by default since
+                 Flutter 3.27) would also push the path of the link (e.g. /g/123/abc/) as a route, which GetX
+                 resolves to the home page and which overwrites Get.arguments of the details page. -->
+            <meta-data
+                    android:name="flutter_deeplinking_enabled"
+                    android:value="false"
+            />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>

@@ -10,6 +10,7 @@ import 'package:jhentai/src/service/jh_service.dart';
 import 'package:jhentai/src/service/log.dart';
 
 import '../model/jh_layout.dart';
+import '../utils/iphone_duo.dart';
 import '../widget/rotation_suggestion.dart';
 
 StyleSetting styleSetting = StyleSetting();
@@ -47,6 +48,12 @@ class StyleSetting with JHLifeCircleBeanWithConfigStorage implements JHLifeCircl
           ? Brightness.light
           : Brightness.dark;
 
+  /// Whether [portraitLayout] or [landscapeLayout] applies, by the way the
+  /// window is turned, instead of [layout].
+  RxBool layoutFollowOrientation = false.obs;
+  Rx<LayoutMode> portraitLayout = LayoutMode.mobileV2.obs;
+  Rx<LayoutMode> landscapeLayout = GetPlatform.isDesktop ? LayoutMode.desktop.obs : LayoutMode.tabletV2.obs;
+
   /// If the current window width is too small, App will degrade to mobile mode. Use [actualLayout] to indicate actual layout.
   LayoutMode actualLayout = PlatformDispatcher.instance.views.first.physicalSize.width / PlatformDispatcher.instance.views.first.devicePixelRatio < 600
       ? LayoutMode.mobileV2
@@ -63,6 +70,38 @@ class StyleSetting with JHLifeCircleBeanWithConfigStorage implements JHLifeCircl
   bool get isInV2Layout => actualLayout == LayoutMode.mobileV2 || actualLayout == LayoutMode.tabletV2;
 
   bool get isInDesktopLayout => actualLayout == LayoutMode.desktop;
+
+  /// The window's size as the interface sees it, turned within the app or
+  /// not. Read from the view, which exists before the app is built.
+  Size get _interfaceSize {
+    final FlutterView view = WidgetsBinding.instance.platformDispatcher.views.first;
+    return interfaceRotation.turnedSize(view.physicalSize / view.devicePixelRatio);
+  }
+
+  /// Whether the interface is wider than it is high.
+  bool get isLandscape => _interfaceSize.width > _interfaceSize.height;
+
+  /// The layout chosen for the way the window is turned now;
+  /// [resolveActualLayout] may still replace it.
+  LayoutMode get preferredLayout {
+    if (layoutFollowOrientation.isFalse) {
+      return layout.value;
+    }
+    return isLandscape ? landscapeLayout.value : portraitLayout.value;
+  }
+
+  /// The layout that is applied for [layoutMode]: the mobile one where the
+  /// window is narrower than 600, and always on iPhone Duo, whose inner
+  /// display is too small for two columns.
+  LayoutMode resolveActualLayout(LayoutMode layoutMode) {
+    if (isIPhoneDuo || layoutMode == LayoutMode.mobileV2 || layoutMode == LayoutMode.mobile || _interfaceSize.width < 600) {
+      return LayoutMode.mobileV2;
+    }
+    if (layoutMode == LayoutMode.tabletV2 || layoutMode == LayoutMode.tablet) {
+      return LayoutMode.tabletV2;
+    }
+    return LayoutMode.desktop;
+  }
 
   @override
   ConfigEnum get configEnum => ConfigEnum.styleSetting;
@@ -83,6 +122,9 @@ class StyleSetting with JHLifeCircleBeanWithConfigStorage implements JHLifeCircl
     moveCover2RightSide.value = map['moveCover2RightSide'] ?? moveCover2RightSide.value;
     showRotationFAB.value = map['showRotationFAB'] ?? showRotationFAB.value;
     layout.value = LayoutMode.values[map['layout'] ?? layout.value.index];
+    layoutFollowOrientation.value = map['layoutFollowOrientation'] ?? layoutFollowOrientation.value;
+    portraitLayout.value = _withoutV1Layout(LayoutMode.values[map['portraitLayout'] ?? portraitLayout.value.index]);
+    landscapeLayout.value = _withoutV1Layout(LayoutMode.values[map['landscapeLayout'] ?? landscapeLayout.value.index]);
 
     /// old layout has been removed in v5.0.0
     if (isInV1Layout) {
@@ -92,7 +134,17 @@ class StyleSetting with JHLifeCircleBeanWithConfigStorage implements JHLifeCircl
               ? LayoutMode.desktop.obs
               : LayoutMode.tabletV2.obs;
     }
-    actualLayout = layout.value;
+    actualLayout = preferredLayout;
+  }
+
+  LayoutMode _withoutV1Layout(LayoutMode layoutMode) {
+    if (layoutMode == LayoutMode.mobile) {
+      return LayoutMode.mobileV2;
+    }
+    if (layoutMode == LayoutMode.tablet) {
+      return LayoutMode.tabletV2;
+    }
+    return layoutMode;
   }
 
   @override
@@ -110,6 +162,9 @@ class StyleSetting with JHLifeCircleBeanWithConfigStorage implements JHLifeCircl
       'moveCover2RightSide': moveCover2RightSide.value,
       'showRotationFAB': showRotationFAB.value,
       'layout': layout.value.index,
+      'layoutFollowOrientation': layoutFollowOrientation.value,
+      'portraitLayout': portraitLayout.value.index,
+      'landscapeLayout': landscapeLayout.value.index,
     });
   }
 
@@ -206,6 +261,24 @@ class StyleSetting with JHLifeCircleBeanWithConfigStorage implements JHLifeCircl
   Future<void> saveLayoutMode(LayoutMode layoutMode) async {
     log.debug('saveLayoutMode:${layoutMode.name}');
     this.layout.value = layoutMode;
+    await saveBeanConfig();
+  }
+
+  Future<void> saveLayoutFollowOrientation(bool layoutFollowOrientation) async {
+    log.debug('saveLayoutFollowOrientation:$layoutFollowOrientation');
+    this.layoutFollowOrientation.value = layoutFollowOrientation;
+    await saveBeanConfig();
+  }
+
+  Future<void> savePortraitLayout(LayoutMode layoutMode) async {
+    log.debug('savePortraitLayout:${layoutMode.name}');
+    portraitLayout.value = layoutMode;
+    await saveBeanConfig();
+  }
+
+  Future<void> saveLandscapeLayout(LayoutMode layoutMode) async {
+    log.debug('saveLandscapeLayout:${layoutMode.name}');
+    landscapeLayout.value = layoutMode;
     await saveBeanConfig();
   }
 }

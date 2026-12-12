@@ -36,32 +36,41 @@ class DesktopLayoutPage extends StatelessWidget {
   Widget _leftTabBar(BuildContext context) {
     return Material(
       child: Container(
-        width: UIConfig.desktopLeftTabBarWidth,
         color: UIConfig.backGroundColor(context),
-        child: GetBuilder<DesktopLayoutPageLogic>(
-          id: logic.tabBarId,
-          builder: (_) => Column(
-            children: [
-              const SizedBox(
-                height: UIConfig.desktopLeftTabBarItemHeight,
-                child: Center(child: SchemeMenuButton()),
-              ),
-              Expanded(
-                child: ScrollConfiguration(
-                  behavior: UIConfig.scrollBehaviourWithoutScrollBarWithMouse,
-                  child: ListView.builder(
-                    controller: state.leftTabBarScrollController,
-                    itemCount: state.icons.length - 1,
-                    itemExtent: UIConfig.desktopLeftTabBarItemHeight,
-                    itemBuilder: _tabBarIcon,
+        // The tab bar touches the left edge of the screen, where a display
+        // cutout may be when the device is held sideways.
+        child: SafeArea(
+          top: false,
+          bottom: false,
+          right: false,
+          child: SizedBox(
+            width: UIConfig.desktopLeftTabBarWidth,
+            child: GetBuilder<DesktopLayoutPageLogic>(
+              id: logic.tabBarId,
+              builder: (_) => Column(
+                children: [
+                  const SizedBox(
+                    height: UIConfig.desktopLeftTabBarItemHeight,
+                    child: Center(child: SchemeMenuButton()),
                   ),
-                ),
+                  Expanded(
+                    child: ScrollConfiguration(
+                      behavior: UIConfig.scrollBehaviourWithoutScrollBarWithMouse,
+                      child: ListView.builder(
+                        controller: state.leftTabBarScrollController,
+                        itemCount: state.icons.length - 1,
+                        itemExtent: UIConfig.desktopLeftTabBarItemHeight,
+                        itemBuilder: _tabBarIcon,
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    height: UIConfig.desktopLeftTabBarItemHeight,
+                    child: _tabBarIcon(context, state.icons.length - 1),
+                  ),
+                ],
               ),
-              SizedBox(
-                height: UIConfig.desktopLeftTabBarItemHeight,
-                child: _tabBarIcon(context, state.icons.length - 1),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -128,12 +137,15 @@ class DesktopLayoutPage extends StatelessWidget {
         direction: Axis.horizontal,
         controller: logic.resizableController,
         children: [
+          // As in the tablet layout, each column keeps only the safe area of
+          // the screen edge it touches; the left one is next to the tab bar,
+          // not to an edge.
           ResizableChild(
             // Keep this Navigator's modal barrier from hiding sibling panes.
             child: Semantics(
               container: true,
               explicitChildNodes: true,
-              child: _leftColumn(),
+              child: MediaQuery.removePadding(context: context, removeLeft: true, removeRight: true, child: _leftColumn()),
             ),
             size: ResizableSize.ratio(windowService.leftColumnWidthRatio),
             minSize: 100,
@@ -142,7 +154,7 @@ class DesktopLayoutPage extends StatelessWidget {
             child: Semantics(
               container: true,
               explicitChildNodes: true,
-              child: _rightColumn(),
+              child: MediaQuery.removePadding(context: context, removeLeft: true, child: _rightColumn()),
             ),
             size: ResizableSize.ratio(1 - windowService.leftColumnWidthRatio),
             minSize: 100,

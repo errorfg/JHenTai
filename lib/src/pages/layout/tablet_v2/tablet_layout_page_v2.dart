@@ -46,12 +46,15 @@ class _TabletLayoutPageV2State extends State<TabletLayoutPageV2> {
           direction: Axis.horizontal,
           controller: resizableController,
           children: [
+            // Each column keeps only the safe area of the screen edge it
+            // touches: with both, the left column would also be squeezed by
+            // an inset at the right edge.
             ResizableChild(
               // Keep this Navigator's modal barrier from hiding sibling panes.
               child: Semantics(
                 container: true,
                 explicitChildNodes: true,
-                child: _leftColumn(),
+                child: MediaQuery.removePadding(context: context, removeRight: true, child: _leftColumn()),
               ),
               size: ResizableSize.ratio(windowService.leftColumnWidthRatio),
               minSize: 100,
@@ -60,7 +63,7 @@ class _TabletLayoutPageV2State extends State<TabletLayoutPageV2> {
               child: Semantics(
                 container: true,
                 explicitChildNodes: true,
-                child: _rightColumn(),
+                child: MediaQuery.removePadding(context: context, removeLeft: true, child: _rightColumn()),
               ),
               size: ResizableSize.ratio(1 - windowService.leftColumnWidthRatio),
               minSize: 100,

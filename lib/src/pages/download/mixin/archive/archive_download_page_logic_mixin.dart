@@ -1,4 +1,3 @@
-import 'package:jhentai/src/model/gallery_url.dart';
 import 'dart:io';
 
 import 'package:clipboard/clipboard.dart';
@@ -15,13 +14,9 @@ import 'package:jhentai/src/widget/eh_archive_parse_source_select_dialog.dart';
 import 'package:path/path.dart';
 
 import '../../../../database/database.dart';
-import '../../../../model/gallery_image.dart';
-import '../../../../model/read_page_info.dart';
-import '../../../../routes/routes.dart';
 import '../../../../service/archive_download_service.dart';
 import '../../../../service/log.dart';
 import '../../../../service/path_service.dart';
-import '../../../../service/read_progress_service.dart';
 import '../../../../service/super_resolution_service.dart';
 import '../../../../setting/read_setting.dart';
 import '../../../../setting/preference_setting.dart';
@@ -29,7 +24,6 @@ import '../../../../setting/super_resolution_setting.dart';
 import '../../../../utils/process_util.dart';
 import '../../../../utils/route_util.dart';
 import '../../../../utils/toast_util.dart';
-import '../../../../utils/convert_util.dart';
 import '../../../../widget/eh_alert_dialog.dart';
 import '../../../../widget/eh_context_menu.dart';
 import '../../../../widget/eh_download_dialog.dart';
@@ -37,6 +31,7 @@ import '../../../../widget/re_unlock_dialog.dart';
 import '../basic/multi_select/multi_select_download_page_logic_mixin.dart';
 import '../basic/multi_select/multi_select_download_page_state_mixin.dart';
 import 'archive_download_page_state_mixin.dart';
+import '../../../../utils/downloaded_gallery_reader.dart';
 
 mixin ArchiveDownloadPageLogicMixin on GetxController
     implements
@@ -396,31 +391,7 @@ mixin ArchiveDownloadPageLogicMixin on GetxController
         readSetting.thirdPartyViewerPath.value != null) {
       openThirdPartyViewer(archiveDownloadService.computeArchiveUnpackingPath(archive));
     } else {
-      final ({String key, String? legacy}) progress = GalleryUrl.keysOf(archive.galleryUrl, archive.gid);
-      int readIndexRecord = await readProgressService.getReadProgressOfKeys(progress.key, progress.legacy);
-
-      List<GalleryImage> images =
-          await archiveDownloadService.getUnpackedImages(archive.gid);
-
-      ReadDirection? readDirection = isWebtoonGalleryFromTagString(archive.tags) ? ReadDirection.top2bottomList : null;
-
-      toRoute(
-        Routes.read,
-        arguments: ReadPageInfo(
-          mode: ReadMode.archive,
-          gid: archive.gid,
-          galleryTitle: archive.title,
-          galleryUrl: archive.galleryUrl,
-          initialIndex: readIndexRecord,
-          pageCount: images.length,
-          isOriginal: archive.isOriginal,
-          readProgressRecordStorageKey: progress.key,
-          legacyProgressKey: progress.legacy,
-          images: images,
-          useSuperResolution: superResolutionService.get(archive.gid, SuperResolutionType.archive) != null,
-          readDirection: readDirection,
-        ),
-      );
+      openReaderInTurn(await readPageInfoOfArchive(archive));
     }
   }
 

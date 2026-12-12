@@ -1838,9 +1838,12 @@ class ReadPageLogic extends GetxController with WidgetsBindingObserver {
     });
   }
 
+  /// The drawer covers only part of the read page, so immersive mode stays
+  /// on: leaving it would bring the system bars back during the drawer's
+  /// animation and shift both the drawer and the page as the safe area
+  /// changes. The immersive switch inside the drawer still applies at once,
+  /// through the listener on the setting.
   Future<void> _showReadSettingDrawer(BuildContext context) async {
-    restoreImmersiveMode();
-
     await showDialog<void>(
       context: context,
       barrierDismissible: true,
@@ -1895,7 +1898,6 @@ class ReadPageLogic extends GetxController with WidgetsBindingObserver {
       },
     );
 
-    applyCurrentImmersiveMode();
     state.focusNode.requestFocus();
   }
 

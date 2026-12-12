@@ -15,6 +15,7 @@ import 'package:jhentai/src/pages/search/quick_search/quick_search_page.dart';
 import 'package:jhentai/src/pages/setting/setting_page.dart';
 import 'package:jhentai/src/service/quick_search_service.dart';
 import 'package:jhentai/src/utils/iphone_duo.dart';
+import 'package:jhentai/src/widget/horizontal_safe_area.dart';
 import 'package:jhentai/src/widget/native_glass.dart';
 import 'package:jhentai/src/widget/will_pop_interceptor.dart';
 
@@ -40,7 +41,11 @@ class MobileLayoutPageV2 extends StatelessWidget {
           drawerEnableOpenDragGesture: preferenceSetting.enableLeftMenuDrawerGesture.isTrue,
           endDrawer: isIPhoneDuo ? buildPanel() : buildRightDrawer(),
           endDrawerEnableOpenDragGesture: isIPhoneDuo || preferenceSetting.enableQuickSearchDrawerGesture.isTrue,
-          body: isIPhoneDuo ? IPhoneDuoNavigation(logic: logic, state: state, builder: (bool swipeTabs) => buildBody(swipeTabs: swipeTabs)) : buildBody(),
+          // The tab pages are not routes, so EHPage does not keep them out of
+          // the side insets. The drawers and the bottom bar do it themselves.
+          body: isIPhoneDuo
+              ? IPhoneDuoNavigation(logic: logic, state: state, builder: (bool swipeTabs) => buildBody(swipeTabs: swipeTabs))
+              : HorizontalSafeArea(child: buildBody()),
           bottomNavigationBar: isIPhoneDuo || preferenceSetting.hideBottomBar.isTrue ? null : buildBottomNavigationBar(context),
         ),
       ),

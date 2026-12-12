@@ -74,6 +74,8 @@ import 'package:jhentai/src/setting/style_setting.dart';
 import 'package:jhentai/src/setting/super_resolution_setting.dart';
 import 'package:jhentai/src/setting/user_setting.dart';
 import 'package:jhentai/src/setting/sync_setting.dart';
+import 'package:jhentai/src/utils/launch_arguments.dart';
+import 'package:jhentai/src/utils/route_util.dart';
 import 'package:jhentai/src/widget/app_manager.dart';
 import 'package:jhentai/src/l18n/locale_text.dart';
 import 'package:jhentai/src/routes/getx_router_observer.dart';
@@ -154,6 +156,8 @@ List<JHLifeCircleBean> lifeCircleBeans = [
 ];
 
 void main(List<String> args) async {
+  launchArguments = args;
+
   if (GetPlatform.isDesktop && runWebViewTitleBarWidget(args)) {
     return;
   }
@@ -164,6 +168,11 @@ void main(List<String> args) async {
     const SystemUiOverlayStyle(
       systemNavigationBarColor: Colors.transparent,
       systemNavigationBarDividerColor: Colors.transparent,
+
+      // Otherwise Android (and many vendor systems even with gesture
+      // navigation) draws a translucent scrim behind the navigation bar,
+      // which does not match the colour of the bottom navigation bar.
+      systemNavigationBarContrastEnforced: false,
       statusBarColor: Colors.transparent,
     ),
   );
@@ -221,8 +230,18 @@ class MyApp extends StatelessWidget {
               securitySetting.enableBiometricAuth.isTrue
           ? Routes.lock
           : Routes.home,
-      navigatorObservers: [GetXRouterObserver()],
-      builder: (context, child) => AppManager(child: child!),
+      navigatorObservers: [GetXRouterObserver(), FullScreenPageObserver()],
+      // Without the scrim the navigation bar icons have to follow the theme
+      // to stay visible. Pages such as the read page set their own.
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle(
+          systemNavigationBarIconBrightness:
+              Theme.of(context).brightness == Brightness.dark
+              ? Brightness.light
+              : Brightness.dark,
+        ),
+        child: AppManager(child: child!),
+      ),
 
       /// enable swipe back feature
       popGesture: preferenceSetting.enableSwipeBackGesture.isTrue,

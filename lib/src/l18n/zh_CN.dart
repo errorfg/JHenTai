@@ -339,6 +339,10 @@ class zh_CN {
 
       /// style setting page
       'layoutMode': '布局模式',
+      'layoutFollowOrientation': '按横竖屏区分布局',
+      'layoutFollowOrientationHint': '竖屏和横屏时分别使用不同的布局',
+      'portraitLayout': '竖屏布局',
+      'landscapeLayout': '横屏布局',
       'showRotationFAB': '显示旋转按钮',
       'showRotationFABHint': '设备转到与屏幕不同的方向时，左下角显示按钮 5 秒，点按后屏幕转到设备的方向；iPad 上只转应用界面，状态栏保持不动',
       'rotateToLandscape': '转为横屏',
@@ -406,6 +410,7 @@ class zh_CN {
       'showGalleryTagVoteStatus': '显示画廊标签投票状态',
       'showGalleryTagVoteStatusHint': '包括可信、存疑与错误三种状态',
       'showComments': '显示画廊评论',
+      'showCommentsHint': '关闭后详情页不再展示评论列表，但仍可点击所有评论进入评论页',
       'showAllComments': '显示画廊所有评论',
       'showAllCommentsHint': '默认只会展示45个最高分评论和5个最新评论，低分评论也会被自动隐藏',
       'addTag': '添加标签',
@@ -728,6 +733,8 @@ class zh_CN {
       'enableDoubleTapToScaleUp': '允许双击放大图片',
       'enableTapDragToScaleUp': '允许单击后拖拽放大图片',
       'enableBottomMenu': '开启底部菜单',
+      'enableAutoSwitchGallery': '连续阅读已下载的画廊',
+      'enableAutoSwitchGalleryHint': '从下载页阅读画廊时，阅读页的「上一本」「下一本」按钮打开下载列表中的上一个或下一个画廊，支持画廊下载、归档下载和本地画廊',
       'disableGestureWhenScrolling': '滚动时禁用手势',
       'turnPageMode': '翻页模式',
       'turnPageModeHint': '移动至下一屏幕还是下一图片',

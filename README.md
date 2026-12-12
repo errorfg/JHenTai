@@ -259,6 +259,24 @@ Now you can submit your PR, I'll do the remaining things. Or you can go on with:
    property `localeCode2Description`: `{your_languageCode}_{your_countryCode} : {languageDescription}` to describe your
    language.
 
+## Opening a gallery from other software
+
+On desktop (Windows, macOS, Linux) a gallery link can be passed on the command line, so that other software can use this
+app as its reader:
+
+```bash
+JHenTai.exe -g "https://e-hentai.org/g/1234567/abcdef1234/"
+JHenTai.exe --gallery="https://exhentai.org/g/1234567/abcdef1234/"
+# the link of a single image page works too
+JHenTai.exe -g "https://e-hentai.org/s/abcdef1234/123456-0"
+```
+
+- Any link the app recognizes works, including those of the other sources. Other arguments are ignored; without a valid
+  link the app starts as usual.
+- With a password or biometric lock, the gallery opens after unlocking.
+- On macOS, run the executable inside the app bundle (`/Applications/JHenTai.app/Contents/MacOS/JHenTai -g <link>`):
+  opening the app from Finder passes no arguments.
+
 ## About compiling
 
 1. You need to manage your Android signing by yourself,

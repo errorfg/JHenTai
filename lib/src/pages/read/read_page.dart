@@ -25,6 +25,7 @@ import '../../service/gallery_download_service.dart';
 import '../../setting/keyboard_shortcut_setting.dart';
 import '../../setting/read_setting.dart';
 import '../../model/gallery_image.dart';
+import '../../utils/iphone_duo.dart';
 import '../../utils/route_util.dart';
 import '../../utils/screen_size_util.dart';
 import '../../widget/eh_image.dart';
@@ -65,6 +66,7 @@ class _ReadPageState extends State<ReadPage> with ScrollStatusListener, WindowLi
       value: const SystemUiOverlayStyle(
         systemNavigationBarColor: Colors.transparent,
         systemNavigationBarDividerColor: Colors.transparent,
+        systemNavigationBarContrastEnforced: false,
         statusBarColor: Colors.transparent,
         systemNavigationBarIconBrightness: Brightness.light,
         statusBarIconBrightness: Brightness.light,
@@ -207,7 +209,15 @@ class _ReadPageState extends State<ReadPage> with ScrollStatusListener, WindowLi
                 borderRadius: const BorderRadius.only(topLeft: Radius.circular(8)),
               ),
               alignment: Alignment.center,
-              padding: const EdgeInsets.only(right: 32, bottom: 1, top: 3, left: 6),
+
+              // Out of an inset at the right edge, such as a display cutout.
+              // iPhone Duo's is its vertical bar, which is clear down here.
+              padding: EdgeInsets.only(
+                right: isIPhoneDuo ? 32 : max(32, MediaQuery.paddingOf(context).right + 8),
+                bottom: 1,
+                top: 3,
+                left: 6,
+              ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.center,
@@ -448,16 +458,27 @@ class _ReadPageState extends State<ReadPage> with ScrollStatusListener, WindowLi
                   UIConfig.readPageBottomSliderHeight -
                   (readSetting.enableBottomMenu.isTrue ? UIConfig.readPageBottomActionHeight : 0) -
                   max(MediaQuery.of(context).viewPadding.bottom, UIConfig.readPageBottomSpacingHeight),
+          left: 0,
+          right: 0,
           child: ColoredBox(
             color: UIConfig.readPageMenuColor,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (readSetting.showThumbnails.isTrue) Offstage(offstage: !state.isMenuOpen, child: _buildThumbnails(context)),
-                _buildSlider(),
-                if (readSetting.enableBottomMenu.isTrue) _buildBottomAction(),
-                SizedBox(height: max(MediaQuery.of(context).viewPadding.bottom, UIConfig.readPageBottomSpacingHeight)),
-              ],
+
+            // The background runs edge to edge; what is in the menu stays out
+            // of the side insets (not iPhone Duo's, see the page number).
+            child: SafeArea(
+              top: false,
+              bottom: false,
+              left: !isIPhoneDuo,
+              right: !isIPhoneDuo,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (readSetting.showThumbnails.isTrue) Offstage(offstage: !state.isMenuOpen, child: _buildThumbnails(context)),
+                  _buildSlider(),
+                  if (readSetting.enableBottomMenu.isTrue) _buildBottomAction(),
+                  SizedBox(height: max(MediaQuery.of(context).viewPadding.bottom, UIConfig.readPageBottomSpacingHeight)),
+                ],
+              ),
             ),
           ),
         ),
@@ -467,7 +488,7 @@ class _ReadPageState extends State<ReadPage> with ScrollStatusListener, WindowLi
 
   Widget _buildThumbnails(BuildContext context) {
     return SizedBox(
-      width: fullScreenWidth,
+      width: double.infinity,
       height: UIConfig.readPageBottomThumbnailsRegionHeight,
       child: Obx(
         () => EHWheelSpeedControllerForReadPage(
@@ -637,7 +658,7 @@ class _ReadPageState extends State<ReadPage> with ScrollStatusListener, WindowLi
       id: logic.sliderId,
       builder: (_) => SizedBox(
         height: UIConfig.readPageBottomSliderHeight,
-        width: fullScreenWidth,
+        width: double.infinity,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
@@ -679,7 +700,7 @@ class _ReadPageState extends State<ReadPage> with ScrollStatusListener, WindowLi
 
     return SizedBox(
       height: UIConfig.readPageBottomActionHeight,
-      width: fullScreenWidth,
+      width: double.infinity,
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [

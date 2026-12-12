@@ -341,6 +341,10 @@ class zh_TW {
 
       /// style setting page
       'layoutMode': '佈局模式',
+      'layoutFollowOrientation': '依橫豎螢幕區分佈局',
+      'layoutFollowOrientationHint': '直向和橫向時分別使用不同的佈局',
+      'portraitLayout': '直向佈局',
+      'landscapeLayout': '橫向佈局',
       'showRotationFAB': '顯示旋轉按鈕',
       'showRotationFABHint': '裝置轉到與螢幕不同的方向時，左下角顯示按鈕 5 秒，點按後螢幕轉到裝置的方向；iPad 上只轉應用程式介面，狀態列保持不動',
       'rotateToLandscape': '轉為橫屏',
@@ -408,6 +412,7 @@ class zh_TW {
       'showGalleryTagVoteStatus': '顯示畫廊標籤投票狀態',
       'showGalleryTagVoteStatusHint': '包括可信、存疑與錯誤三種狀態',
       'showComments': '顯示畫廊評論',
+      'showCommentsHint': '關閉後詳情頁不再展示評論列表，但仍可點擊所有評論進入評論頁',
       'showAllComments': '顯示畫廊所有評論',
       'showAllCommentsHint': '預設只會顯示45個最高分評論和5個最新評論，低分評論也會被自動隱藏',
       'addTag': '新增標籤',
@@ -602,6 +607,8 @@ class zh_TW {
       'enableDoubleTapToScaleUp': '允許雙擊放大圖片',
       'enableTapDragToScaleUp': '允許單擊後拖曳放大圖片',
       'enableBottomMenu': '開啟底部選單',
+      'enableAutoSwitchGallery': '連續閱讀已下載的畫廊',
+      'enableAutoSwitchGalleryHint': '從下載頁閱讀畫廊時，閱讀頁的「上一本」「下一本」按鈕開啟下載列表中的上一個或下一個畫廊，支援畫廊下載、歸檔下載和本地畫廊',
       'disableGestureWhenScrolling': '滾動時停用手勢',
       'turnPageMode': '翻頁模式',
       'turnPageModeHint': '移動至下一螢幕還是下一圖片',

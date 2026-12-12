@@ -12,7 +12,11 @@ Future<String> getSystemProxyAddress() async {
 
   if (GetPlatform.isDesktop) {
     SystemNetworkProxy.init();
-    systemProxyAddress = await SystemNetworkProxy.getProxyServer();
+    // A system proxy that is switched off keeps its address (on Windows
+    // ProxyServer stays in the registry with ProxyEnable=0).
+    if (await SystemNetworkProxy.getProxyEnable()) {
+      systemProxyAddress = await SystemNetworkProxy.getProxyServer();
+    }
   }
   // OpenHarmony does not read the system proxy.
   if (GetPlatform.isAndroid || GetPlatform.isIOS) {
