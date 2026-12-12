@@ -1,4 +1,3 @@
-import 'package:jhentai/src/model/gallery_url.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:get/get.dart';
 import 'package:jhentai/src/config/ui_config.dart';
@@ -9,20 +8,16 @@ import 'package:jhentai/src/service/super_resolution_service.dart';
 import 'package:jhentai/src/setting/super_resolution_setting.dart';
 
 import '../../../../database/database.dart';
-import '../../../../model/read_page_info.dart';
-import '../../../../routes/routes.dart';
 import '../../../../service/gallery_download_service.dart';
-import '../../../../service/read_progress_service.dart';
 import '../../../../setting/read_setting.dart';
 import '../../../../setting/preference_setting.dart';
 import '../../../../utils/process_util.dart';
-import '../../../../utils/route_util.dart';
 import '../../../../utils/toast_util.dart';
-import '../../../../utils/convert_util.dart';
 import '../../../../widget/eh_alert_dialog.dart';
 import '../../../../widget/eh_context_menu.dart';
 import '../../../../widget/eh_download_dialog.dart';
 import '../basic/multi_select/multi_select_download_page_logic_mixin.dart';
+import '../../../../utils/downloaded_gallery_reader.dart';
 
 mixin GalleryDownloadPageLogicMixin on GetxController
     implements Scroll2TopLogicMixin, MultiSelectDownloadPageLogicMixin<GalleryDownloadedData>, UpdateGlobalGalleryStatusLogicMixin {
@@ -154,28 +149,7 @@ mixin GalleryDownloadPageLogicMixin on GetxController
     if (readSetting.useThirdPartyViewer.isTrue && readSetting.thirdPartyViewerPath.value != null) {
       openThirdPartyViewer(downloadService.computeGalleryDownloadAbsolutePath(gallery));
     } else {
-      final ({String key, String? legacy}) progress = GalleryUrl.keysOf(gallery.galleryUrl, gallery.gid);
-      int readIndexRecord = await readProgressService.getReadProgressOfKeys(progress.key, progress.legacy);
-
-
-      ReadDirection? readDirection = isWebtoonGalleryFromTagString(gallery.tags) ? ReadDirection.top2bottomList : null;
-
-      toRoute(
-        Routes.read,
-        arguments: ReadPageInfo(
-          mode: ReadMode.downloaded,
-          gid: gallery.gid,
-          token: gallery.token,
-          galleryTitle: gallery.title,
-          galleryUrl: gallery.galleryUrl,
-          initialIndex: readIndexRecord,
-          readProgressRecordStorageKey: progress.key,
-          legacyProgressKey: progress.legacy,
-          pageCount: gallery.pageCount,
-          useSuperResolution: superResolutionService.get(gallery.gid, SuperResolutionType.gallery) != null,
-          readDirection: readDirection,
-        ),
-      );
+      openReaderInTurn(await readPageInfoOfDownloadedGallery(gallery));
     }
   }
 

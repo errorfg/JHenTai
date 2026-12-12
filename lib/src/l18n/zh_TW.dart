@@ -607,6 +607,8 @@ class zh_TW {
       'enableDoubleTapToScaleUp': '允許雙擊放大圖片',
       'enableTapDragToScaleUp': '允許單擊後拖曳放大圖片',
       'enableBottomMenu': '開啟底部選單',
+      'enableAutoSwitchGallery': '連續閱讀已下載的畫廊',
+      'enableAutoSwitchGalleryHint': '從下載頁閱讀畫廊時，閱讀頁的「上一本」「下一本」按鈕開啟下載列表中的上一個或下一個畫廊，支援畫廊下載、歸檔下載和本地畫廊',
       'disableGestureWhenScrolling': '滾動時停用手勢',
       'turnPageMode': '翻頁模式',
       'turnPageModeHint': '移動至下一螢幕還是下一圖片',

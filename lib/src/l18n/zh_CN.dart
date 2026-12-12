@@ -733,6 +733,8 @@ class zh_CN {
       'enableDoubleTapToScaleUp': '允许双击放大图片',
       'enableTapDragToScaleUp': '允许单击后拖拽放大图片',
       'enableBottomMenu': '开启底部菜单',
+      'enableAutoSwitchGallery': '连续阅读已下载的画廊',
+      'enableAutoSwitchGalleryHint': '从下载页阅读画廊时，阅读页的「上一本」「下一本」按钮打开下载列表中的上一个或下一个画廊，支持画廊下载、归档下载和本地画廊',
       'disableGestureWhenScrolling': '滚动时禁用手势',
       'turnPageMode': '翻页模式',
       'turnPageModeHint': '移动至下一屏幕还是下一图片',

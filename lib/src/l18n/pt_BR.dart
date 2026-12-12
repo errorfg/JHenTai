@@ -647,6 +647,8 @@ class pt_BR {
       'enableTapDragToScaleUp': 'Enable Tap Drag to Scale up',
       'disableGestureWhenScrolling': 'Disable Gesture When Scrolling',
       'enableBottomMenu': 'Enable Bottom Menu',
+      'enableAutoSwitchGallery': 'Ler galerias baixadas em sequência',
+      'enableAutoSwitchGalleryHint': 'Ao ler uma galeria da página de downloads, os botões «Livro anterior» e «Próximo livro» da página de leitura abrem a galeria anterior ou a seguinte da lista de downloads. Funciona para downloads, arquivos e galerias locais',
       'turnPageMode': 'Modo de virar página',
       'turnPageModeHint': 'Para a próxima tela ou próxima imagem',
       'enableImageMaxKilobytes': 'Enable Image Compression',

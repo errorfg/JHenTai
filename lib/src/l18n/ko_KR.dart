@@ -616,6 +616,8 @@ class ko_KR {
       'enableDoubleTapToScaleUp': '두 번 터치해 확대 사용',
       'enableTapDragToScaleUp': 'Enable Tap Drag to Scale up',
       'enableBottomMenu': 'Enable Bottom Menu',
+      'enableAutoSwitchGallery': '다운로드한 갤러리 이어서 읽기',
+      'enableAutoSwitchGalleryHint': '다운로드 페이지에서 갤러리를 읽을 때 읽기 페이지의 「이전 권」「다음 권」 버튼으로 다운로드 목록의 이전·다음 갤러리를 엽니다. 갤러리 다운로드, 아카이브, 로컬 갤러리에서 작동합니다',
       'disableGestureWhenScrolling': 'Disable Gesture When Scrolling',
       'turnPageMode': '페이지 넘기기 모드',
       'turnPageModeHint': '화면 기준 혹은 이미지 기준',
