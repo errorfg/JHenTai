@@ -23,7 +23,7 @@ Image-search bots mostly answer with nhentai pages, while I mainly use E-Hentai.
 | --- | --- |
 | E-Hentai / ExHentai | Everything from upstream: browsing, popular, ranklist, watched, search, details, rating, tag voting, comments, favorites, torrents, archives, H@H, downloads, password/cookie/web login. |
 | nhentai | Search, details, online reading, downloads and local favorites, on nhentai.net and configurable mirror domains. With an API key from the nhentai.net account settings (official API v2): richer metadata, comments, related galleries, tag suggestions, remote favorites, tag blacklist, ZIP/CBZ and torrent downloads. |
-| wnacg | Search, browsing, details, online reading, downloads and local favorites, with a configurable domain and link jumping. |
+| wnacg | Search, browsing, details, online reading, downloads and local favorites, with a configurable domain and link jumping. Collections (合集) open as series with their chapters. |
 | JM (18comic) | Home sections, category browsing (including Korean webtoons), rankings by day/week/month/all time, weekly picks, search, album-number jump, details with chapter list, read-only comments and related albums, online reading with image descrambling, previous/next chapter in the reader, downloads (single chapters or all chapters), local favorites, account login, selectable API and image lines. |
 | Tachiyomi / Mihon extensions | Extensions run inside the app: add extension repositories and install extensions (or APK files), browse each source's popular and latest lists, search a source with its filters or all sources at once, check favorites for new chapters, log in through a web page, and import a Tachiyomi/Mihon backup (`.tachibk`). Android loads extensions directly, iOS and HarmonyOS run a Java runtime inside the app, and desktop builds bundle one (macOS: Apple silicon only; on Windows and Linux, extensions cannot use a web view yet). |
 | Komga | Libraries, series and books with server-side paging, sorting and filters, full-text search, a home page, offline downloads and two-way read-progress sync. |
@@ -85,8 +85,11 @@ Compared with `upstream/master` (based on current `upstream/master..master` comm
   - pulling down the JM or Tachiyomi favorites checks them for new chapters: favorites whose newest chapter is not opened yet (never read ones too) come first, those read up to it show faded. JM is checked through its newest list (about two pages a day since the last check) and asks for the details of the updated favorites only; the first check, or one after a month, asks for every favorite; Tachiyomi asks each manga for its chapters.
   - single login page with a site picker (E-Hentai, `nhentai`, JM); the account page shows and logs out each site separately, and the `nhentai` API key is entered there and verified before it is saved.
   - wnacg URL link jumping with automatic domain rewriting.
+  - wnacg collections (合集): a collection opens on the chapter to continue with and lists its chapters, which read on one after another and download one by one, the way JM's multi-chapter albums do; list cards show how many chapters it has and where it stands.
+  - E-Hentai tag sets can be created, renamed, deleted, enabled or disabled on the My Tags page, and tags moved between them or deleted in batches.
   - "Send to Telegraph bot" button on the details pages of every site (E-Hentai/ExHentai, `nhentai`, wnacg, JM), posting the gallery to a self-hosted eh2telegraph service that offers the HTTP interface described in the [wiki](https://github.com/errorfg/JHenTai/wiki/Send-to-Telegraph); its address and token are included in config sync.
 - Watched list:
+  - a filter bar narrows the watched list to a tag set, to creators or to other tags.
   - galleries scrolled past count as read and show faded next time; a progress page shows what was read on a timeline, with where you left off and bookmarks; an "In Watched" button on details pages opens the watched list at that gallery.
   - what was read, the bookmarks and where you left off are included in sync (sync server, or a bucket in the `records/v1/` layout), shortly after the list stops scrolling and when the progress page is opened.
 - Reading:
@@ -95,7 +98,9 @@ Compared with `upstream/master` (based on current `upstream/master..master` comm
   - in the scrolling layouts, JM and Tachiyomi chapters and Komga books continue in one list: the next one follows the last page, and scrolling back past the first page puts the previous one before it, keeping the page in view where it is.
   - brightness lock in the reader's top bar on phones and tablets; the auto page turn is switched on and off in the reader's settings there.
   - a new E-Hentai version of a gallery takes over the reading progress of the version it replaces.
+  - optional: reading from the download page, the reader's previous and next book are the galleries beside the one read in the download list.
 - Foldable device support:
+  - separate layouts for portrait and landscape, and pages that stay open when the layout changes (a window made narrower, a device folded): they move into the new layout instead of being dropped.
   - a rotation button that shows for 5 seconds when the device is turned away from the screen's orientation, in every layout; on iPad, which does not let apps turn the screen, it turns the app's interface within its window.
   - iPhone Duo: full screen and following the fold (the iOS build uses the iOS 27.1 SDK), always in the phone layout, with the navigation on the system's Liquid Glass along the right edge, or beside the status bar on the inner display held upright. Other devices keep their layout.
 - Local library & downloads:
