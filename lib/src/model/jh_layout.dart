@@ -18,7 +18,19 @@ class JHLayout {
 
   final String desc;
 
+  /// Whether this layout can be applied in the window as it is now: all but
+  /// the mobile one need it to be at least 600 wide.
   final ValueGetter<bool> isSupported;
+
+  /// Whether this layout can be applied when the screen is in [orientation].
+  bool isSupportedIn(Orientation orientation) {
+    if (mode == LayoutMode.mobileV2) {
+      return true;
+    }
+    final FlutterView view = WidgetsBinding.instance.platformDispatcher.views.first;
+    final Size size = view.physicalSize / view.devicePixelRatio;
+    return (orientation == Orientation.landscape ? size.longestSide : size.shortestSide) >= 600;
+  }
 
   JHLayout({
     required this.mode,

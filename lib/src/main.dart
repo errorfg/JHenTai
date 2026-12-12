@@ -75,6 +75,7 @@ import 'package:jhentai/src/setting/super_resolution_setting.dart';
 import 'package:jhentai/src/setting/user_setting.dart';
 import 'package:jhentai/src/setting/sync_setting.dart';
 import 'package:jhentai/src/utils/launch_arguments.dart';
+import 'package:jhentai/src/utils/route_util.dart';
 import 'package:jhentai/src/widget/app_manager.dart';
 import 'package:jhentai/src/l18n/locale_text.dart';
 import 'package:jhentai/src/routes/getx_router_observer.dart';
@@ -229,7 +230,7 @@ class MyApp extends StatelessWidget {
               securitySetting.enableBiometricAuth.isTrue
           ? Routes.lock
           : Routes.home,
-      navigatorObservers: [GetXRouterObserver()],
+      navigatorObservers: [GetXRouterObserver(), FullScreenPageObserver()],
       // Without the scrim the navigation bar icons have to follow the theme
       // to stay visible. Pages such as the read page set their own.
       builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(

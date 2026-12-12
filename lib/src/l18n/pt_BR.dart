@@ -349,6 +349,10 @@ class pt_BR {
 
       /// Layout
       'layoutMode': 'Modo de layout',
+      'layoutFollowOrientation': 'Layout segue a orientação',
+      'layoutFollowOrientationHint': 'Usar layouts diferentes em retrato e paisagem',
+      'portraitLayout': 'Layout em retrato',
+      'landscapeLayout': 'Layout em paisagem',
       'showRotationFAB': 'Mostrar botão de rotação',
       'showRotationFABHint':
           'Quando o dispositivo é girado para uma orientação diferente da tela, um botão aparece no canto inferior esquerdo por 5 segundos; toque nele para girar a tela junto com o dispositivo. No iPad, só a interface do app gira; a barra de status fica como está',

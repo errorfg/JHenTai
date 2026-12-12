@@ -339,6 +339,10 @@ class zh_CN {
 
       /// style setting page
       'layoutMode': '布局模式',
+      'layoutFollowOrientation': '按横竖屏区分布局',
+      'layoutFollowOrientationHint': '竖屏和横屏时分别使用不同的布局',
+      'portraitLayout': '竖屏布局',
+      'landscapeLayout': '横屏布局',
       'showRotationFAB': '显示旋转按钮',
       'showRotationFABHint': '设备转到与屏幕不同的方向时，左下角显示按钮 5 秒，点按后屏幕转到设备的方向；iPad 上只转应用界面，状态栏保持不动',
       'rotateToLandscape': '转为横屏',

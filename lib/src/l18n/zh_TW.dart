@@ -341,6 +341,10 @@ class zh_TW {
 
       /// style setting page
       'layoutMode': '佈局模式',
+      'layoutFollowOrientation': '依橫豎螢幕區分佈局',
+      'layoutFollowOrientationHint': '直向和橫向時分別使用不同的佈局',
+      'portraitLayout': '直向佈局',
+      'landscapeLayout': '橫向佈局',
       'showRotationFAB': '顯示旋轉按鈕',
       'showRotationFABHint': '裝置轉到與螢幕不同的方向時，左下角顯示按鈕 5 秒，點按後螢幕轉到裝置的方向；iPad 上只轉應用程式介面，狀態列保持不動',
       'rotateToLandscape': '轉為橫屏',

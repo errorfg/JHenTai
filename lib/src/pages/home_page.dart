@@ -15,8 +15,8 @@ import 'package:jhentai/src/setting/scheme_setting.dart';
 import 'package:jhentai/src/setting/style_setting.dart';
 import 'package:jhentai/src/setting/user_setting.dart';
 import 'package:jhentai/src/service/log.dart';
+import 'package:jhentai/src/widget/rotation_suggestion.dart';
 import 'package:jhentai/src/widget/scheme_header.dart';
-import 'package:jhentai/src/utils/iphone_duo.dart';
 import 'package:jhentai/src/utils/launch_arguments.dart';
 import 'package:jhentai/src/utils/toast_util.dart';
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
@@ -28,7 +28,6 @@ import '../model/jh_layout.dart';
 import '../routes/routes.dart';
 import '../setting/advanced_setting.dart';
 import '../utils/route_util.dart';
-import '../utils/screen_size_util.dart';
 import '../utils/snack_util.dart';
 
 const int left = 1;
@@ -48,7 +47,7 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> with LoginRequiredMixin, WindowListener, WindowWidgetMixin {
+class _HomePageState extends State<HomePage> with LoginRequiredMixin, WindowListener, WindowWidgetMixin, WidgetsBindingObserver {
   /// Komga or PDF left open last time is opened again over the first home of
   /// a run, after the lock page if any; a later home is a switch to a site.
   static bool _ownPageReopened = false;
@@ -59,6 +58,7 @@ class _HomePageState extends State<HomePage> with LoginRequiredMixin, WindowList
   static String? _lastDetectedText;
 
   late final AppLifecycleListener _listener;
+  late final Worker _interfaceTurnsListener;
 
   @override
   void initState() {
@@ -86,10 +86,22 @@ class _HomePageState extends State<HomePage> with LoginRequiredMixin, WindowList
     }
 
     _listener = AppLifecycleListener(onResume: _handleUrlInClipBoard);
+    WidgetsBinding.instance.addObserver(this);
+    _interfaceTurnsListener = ever(interfaceRotation.turns, (_) => relayout());
+  }
+
+  /// The window was resized or turned (or the interface within it, above),
+  /// which may change the layout that applies. This comes before the
+  /// rebuild, while the old layout is still there.
+  @override
+  void didChangeMetrics() {
+    relayout();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _interfaceTurnsListener.dispose();
     super.dispose();
     _intentDataStreamSubscription?.cancel();
     _listener.dispose();
@@ -101,25 +113,18 @@ class _HomePageState extends State<HomePage> with LoginRequiredMixin, WindowList
       child: LayoutBuilder(
         builder: (_, __) => Obx(
           () {
-            /// The inner display of iPhone Duo is too small for two columns.
-            if (styleSetting.layout.value == LayoutMode.mobileV2 || styleSetting.layout.value == LayoutMode.mobile || isIPhoneDuo) {
-              styleSetting.actualLayout = LayoutMode.mobileV2;
+            /// Where the layout changes, relayout() has already moved the
+            /// open pages; this keeps [StyleSetting.actualLayout] in step.
+            styleSetting.actualLayout = resolveLayoutToApply();
+
+            if (styleSetting.actualLayout == LayoutMode.mobileV2) {
               return MobileLayoutPageV2();
             }
 
-            /// Device width is under 600, degrade to mobileV2 layout.
-            if (fullScreenWidth < 600) {
-              styleSetting.actualLayout = LayoutMode.mobileV2;
-              untilRoute2BlankPage();
-              return MobileLayoutPageV2();
-            }
-
-            if (styleSetting.layout.value == LayoutMode.tabletV2 || styleSetting.layout.value == LayoutMode.tablet) {
-              styleSetting.actualLayout = LayoutMode.tabletV2;
+            if (styleSetting.actualLayout == LayoutMode.tabletV2) {
               return TabletLayoutPageV2();
             }
 
-            styleSetting.actualLayout = LayoutMode.desktop;
             return DesktopLayoutPage();
           },
         ),

@@ -343,6 +343,10 @@ class en_US {
 
       /// Layout
       'layoutMode': 'Layout Mode',
+      'layoutFollowOrientation': 'Layout follows orientation',
+      'layoutFollowOrientationHint': 'Use different layouts in portrait and landscape',
+      'portraitLayout': 'Portrait layout',
+      'landscapeLayout': 'Landscape layout',
       'showRotationFAB': 'Show Rotation Button',
       'showRotationFABHint':
           'When the device is turned away from the screen\'s orientation, a button shows at the bottom left for 5 seconds; tap it to turn the screen with the device. On iPad only the app\'s interface turns; the status bar stays',
