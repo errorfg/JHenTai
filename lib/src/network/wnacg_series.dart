@@ -129,11 +129,12 @@ class WnacgSeriesSource implements SeriesSource {
   @override
   Future<SeriesBundle> bundle(GalleryUrl chapter, {bool refresh = false}) async {
     WnacgCollection? collection = ehRequest.wnacgCollectionOfChapter(chapter.gid);
+    if (refresh && collection != null) {
+      await ehRequest.wnacgCollection(collection.id, refresh: true);
+      collection = ehRequest.wnacgCollectionOfChapter(chapter.gid);
+    }
     if (collection == null) {
       throw StateError('wnacg gallery ${chapter.gid} was not opened from a collection');
-    }
-    if (refresh) {
-      collection = await ehRequest.wnacgCollection(collection.id, refresh: true) ?? collection;
     }
     return WnacgChapterBundle(collection: collection, aid: chapter.gid, pages: await ehRequest.wnacgGalleryPages(chapter.gid));
   }

@@ -271,11 +271,11 @@ void relayout() {
 
   log.info('Relayout from ${oldLayout.name} to ${newLayout.name}');
 
-  final List<RouteSettings> openedRoutes = _popOpenedRoutes(oldLayout);
+  // Pages already restored are back in a navigator. Put them before the
+  // ones still waiting for their frame, even if the window changed twice.
+  _pendingLayoutRoutes.insertAll(0, _popOpenedRoutes(oldLayout));
   styleSetting.actualLayout = newLayout;
-  if (openedRoutes.isNotEmpty) {
-    _pushOpenedRoutesAfterLayoutBuilt(openedRoutes, newLayout);
-  }
+  _scheduleRouteRestore();
 }
 
 /// The layout [HomePage] is to build now.
@@ -316,6 +316,8 @@ class FullScreenPageObserver extends NavigatorObserver {
     _homes.clear();
     _fullScreenPages.clear();
     _relayoutPending = false;
+    _pendingLayoutRoutes.clear();
+    _restoreScheduled = false;
   }
 
   static bool get hasFullScreenPage {
@@ -361,7 +363,9 @@ class FullScreenPageObserver extends NavigatorObserver {
   }
 
   void _remove(Route route) {
-    _homes.remove(route);
+    if (_homes.remove(route) && _homes.isEmpty) {
+      _pendingLayoutRoutes.clear();
+    }
     if (_fullScreenPages.remove(route) && _fullScreenPages.isEmpty && !_relayoutPending) {
       _relayoutPending = true;
 
@@ -373,6 +377,9 @@ class FullScreenPageObserver extends NavigatorObserver {
         // comes again after that one.
         if (_fullScreenPages.isEmpty) {
           relayout();
+          // A full screen route could have interrupted the restoration
+          // without the layout changing again.
+          _scheduleRouteRestore();
         }
 
         // relayout() only sets StyleSetting.actualLayout; HomePage has to
@@ -437,27 +444,39 @@ List<RouteSettings> _popRoutesAbove(String baseRouteName, {int? id}) {
   return routes;
 }
 
-/// Pushes [routes] into the navigators of [layout] once [HomePage] has built it.
-void _pushOpenedRoutesAfterLayoutBuilt(List<RouteSettings> routes, LayoutMode layout, {int retry = 0}) {
+final List<RouteSettings> _pendingLayoutRoutes = [];
+bool _restoreScheduled = false;
+
+/// One callback for the whole queue. Resolve the destination on each frame:
+/// between two pushes the previous navigator may have been disposed.
+void _scheduleRouteRestore({int retry = 0}) {
+  if (_restoreScheduled || _pendingLayoutRoutes.isEmpty) {
+    return;
+  }
+  _restoreScheduled = true;
   WidgetsBinding.instance.addPostFrameCallback((_) {
-    if (_isLayoutBuilt(layout)) {
-      _pushOpenedRoutes(routes, layout);
-    } else if (retry < 10) {
-      _pushOpenedRoutesAfterLayoutBuilt(routes, layout, retry: retry + 1);
-    } else if (_isLayoutBuilt(styleSetting.actualLayout)) {
-      // The layout changed once more meanwhile, as when a window is dragged wider.
-      _pushOpenedRoutes(routes, styleSetting.actualLayout);
+    _restoreScheduled = false;
+    if (_pendingLayoutRoutes.isEmpty || FullScreenPageObserver.hasFullScreenPage) {
+      return;
     }
+    final LayoutMode layout = styleSetting.actualLayout;
+    if (!_isLayoutBuilt(layout)) {
+      if (retry < 10) {
+        _scheduleRouteRestore(retry: retry + 1);
+      }
+      return;
+    }
+
+    // Each page reads Get.arguments when built, so push only one per frame.
+    _pushLayoutRoute(_pendingLayoutRoutes.removeAt(0), layout);
+    _scheduleRouteRestore();
   });
   WidgetsBinding.instance.ensureVisualUpdate();
 }
 
 bool _isLayoutBuilt(LayoutMode layout) {
-  if (styleSetting.actualLayout != layout) {
-    return false;
-  }
   if (layout == LayoutMode.mobileV2 || layout == LayoutMode.mobile) {
-    return true;
+    return Get.key.currentState != null;
   }
   if (layout == LayoutMode.tabletV2 || layout == LayoutMode.tablet) {
     return Get.keys[leftV2]?.currentState != null && Get.keys[rightV2]?.currentState != null;
@@ -465,27 +484,28 @@ bool _isLayoutBuilt(LayoutMode layout) {
   return Get.keys[left]?.currentState != null && Get.keys[right]?.currentState != null;
 }
 
-void _pushOpenedRoutes(List<RouteSettings> routes, LayoutMode layout) {
+void _pushLayoutRoute(RouteSettings route, LayoutMode layout) {
   final bool inMobileLayout = layout == LayoutMode.mobileV2 || layout == LayoutMode.mobile;
   final bool inTabletLayout = layout == LayoutMode.tabletV2 || layout == LayoutMode.tablet;
 
   // In the desktop layout the list of settings is a tab, not a page: select
   // it, so that it shows beside the setting pages.
-  if (layout == LayoutMode.desktop && routes.first.name!.startsWith(Routes.settingPrefix)) {
+  if (layout == LayoutMode.desktop &&
+      route.name!.startsWith(Routes.settingPrefix) &&
+      !Get.keys[left]!.currentState!.canPop() &&
+      !isRouteAtTop(Routes.setting)) {
     toRoute(Routes.setting);
   }
 
-  _pushRoutesOneByOne(routes, (route) {
-    if (inMobileLayout) {
-      Get.toNamed(route.name!, arguments: route.arguments, preventDuplicates: false);
-    } else if (_sideOfRoute(route.name) == Side.left) {
-      // Pages of the left side may be tabs in the desktop layout, which toRoute sees to.
-      toRoute(route.name!, arguments: route.arguments, preventDuplicates: false);
-    } else {
-      // Not toRoute: it pushes a page with EHPage.offAllBefore a frame later, which would break the order.
-      Get.toNamed(route.name!, arguments: route.arguments, id: inTabletLayout ? rightV2 : right, preventDuplicates: false);
-    }
-  });
+  if (inMobileLayout) {
+    Get.toNamed(route.name!, arguments: route.arguments, preventDuplicates: false);
+  } else if (_sideOfRoute(route.name) == Side.left) {
+    // Pages of the left side may be tabs in the desktop layout, which toRoute sees to.
+    toRoute(route.name!, arguments: route.arguments, preventDuplicates: false);
+  } else {
+    // toRoute would push a page with offAllBefore a frame later, breaking the order.
+    Get.toNamed(route.name!, arguments: route.arguments, id: inTabletLayout ? rightV2 : right, preventDuplicates: false);
+  }
 }
 
 /// A page reads the global Get.arguments when it is built, a frame after it

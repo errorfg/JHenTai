@@ -189,6 +189,54 @@ void main() {
     expect(Get.keys[rightV2]!.currentState!.canPop(), isTrue);
   });
 
+  for (final int frames in [0, 1]) {
+    testWidgets('resizing back after $frames frames keeps both pages in order', (WidgetTester tester) async {
+      addTearDown(tester.view.reset);
+      _window(tester, const Size(590, 900));
+      await _pumpApp(tester);
+      toRoute(Routes.details, arguments: 'a');
+      await tester.pumpAndSettle();
+      toRoute(Routes.imagePage, arguments: 'b', offAllBefore: false);
+      await tester.pumpAndSettle();
+
+      _window(tester, const Size(605, 900));
+      for (int i = 0; i < frames; i++) {
+        await tester.pump();
+      }
+      _window(tester, const Size(590, 900));
+      await tester.pumpAndSettle();
+      expect(_shown('image b'), findsOneWidget);
+      Get.back<void>();
+      await tester.pumpAndSettle();
+      expect(_shown('details a'), findsOneWidget);
+      Get.back<void>();
+      await tester.pumpAndSettle();
+      expect(_shown('mobile home'), findsOneWidget);
+    });
+  }
+
+  testWidgets('a full screen page pauses restoration until it closes', (WidgetTester tester) async {
+    addTearDown(tester.view.reset);
+    _window(tester, const Size(500, 900));
+    await _pumpApp(tester);
+    toRoute(Routes.details, arguments: 'a');
+    await tester.pumpAndSettle();
+    toRoute(Routes.imagePage, arguments: 'b', offAllBefore: false);
+    await tester.pumpAndSettle();
+
+    _window(tester, const Size(900, 500));
+    await tester.pump();
+    toRoute(Routes.read);
+    await tester.pumpAndSettle();
+    expect(_shown('read'), findsOneWidget);
+    Get.back<void>();
+    await tester.pumpAndSettle();
+    expect(_shown('image b'), findsOneWidget);
+    Get.back<void>(id: rightV2);
+    await tester.pumpAndSettle();
+    expect(_shown('details a'), findsOneWidget);
+  });
+
   testWidgets('folded while reading, the details page is back under the reader once it closes', (WidgetTester tester) async {
     addTearDown(tester.view.reset);
     _window(tester, const Size(1000, 700));

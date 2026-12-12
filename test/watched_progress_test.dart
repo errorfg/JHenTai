@@ -12,6 +12,7 @@ import 'package:jhentai/src/model/gallery_image.dart';
 import 'package:jhentai/src/model/gallery_page.dart';
 import 'package:jhentai/src/model/gallery_tag.dart';
 import 'package:jhentai/src/model/gallery_url.dart';
+import 'package:jhentai/src/model/tag_set.dart';
 import 'package:jhentai/src/pages/read/brightness_lock.dart';
 import 'package:jhentai/src/pages/watched/progress/watched_progress_page.dart';
 import 'package:jhentai/src/pages/watched/watched_card.dart';
@@ -240,6 +241,20 @@ void main() {
     await logic.showFrom(3300000);
     expect(logic.asked.last, '3300001');
     expect(logic.state.gallerys.first.gid, 3300000);
+  });
+
+  test('a jump during automatic filter pagination runs before any more pages are fetched', () async {
+    final _PagedList logic = _PagedList();
+    await logic.loadMore();
+    logic.hold = Completer<void>();
+    logic.setFilter(const WatchedGalleryFilter.creators());
+    await logic.showFrom(3400000);
+    expect(logic.asked, <String?>[null, '3499996']);
+    logic.hold!.complete();
+    await Future<void>.delayed(Duration.zero);
+    expect(logic.asked, <String?>[null, '3499996', '3400001']);
+    expect(logic.state.gallerys.first.gid, 3400000);
+    expect(logic.state.filter.isAll, isTrue);
   });
 
   group('the watched list', () {

@@ -3758,16 +3758,16 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
     required HtmlParser<T> parser,
   }) async {
     GalleryUrl parsedUrl = GalleryUrl.parseStored(galleryUrl);
-    if (!useCache && parser == EHSpiderParser.detailPage2GalleryAndDetailAndApikey) {
+    final bool refresh = !useCache && parser == EHSpiderParser.detailPage2GalleryAndDetailAndApikey;
+    if (refresh) {
       // The page is asked for again: so is the collection that lists this
       // gallery, which may have got chapters since.
-      _wnGalleryCache.remove(parsedUrl.gid);
       WnacgCollection? collection = _wnCollectionOfChapter[parsedUrl.gid];
       if (collection != null) {
         await wnacgCollection(collection.id, refresh: true);
       }
     }
-    _WnacgGalleryCache cache = await _getWnGalleryCache(parsedUrl.gid);
+    _WnacgGalleryCache cache = await _getWnGalleryCache(parsedUrl.gid, refresh: refresh);
 
     if (parser == EHSpiderParser.detailPage2GalleryAndDetailAndApikey) {
       return (galleryDetails: _buildWnGalleryDetail(cache), apikey: '') as T;
@@ -3792,9 +3792,9 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
     );
   }
 
-  Future<_WnacgGalleryCache> _getWnGalleryCache(int aid) async {
+  Future<_WnacgGalleryCache> _getWnGalleryCache(int aid, {bool refresh = false}) async {
     _WnacgGalleryCache? cached = _wnGalleryCache[aid];
-    if (cached != null) {
+    if (!refresh && cached != null) {
       return cached;
     }
 
@@ -3889,12 +3889,6 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
             uploader: uploader,
             chapters: chapters,
           );
-    if (collection != null) {
-      for (WnacgChapterRef chapter in chapters) {
-        _wnCollectionOfChapter[chapter.aid] = collection;
-      }
-    }
-
     _WnacgGalleryCache cache = _WnacgGalleryCache(
       aid: aid,
       galleryUrl: wnacgGalleryUrl(aid),
@@ -3909,6 +3903,21 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
       tags: tags,
     );
 
+    // Publish both directions together after all pages have loaded. A
+    // chapter may have since been listed under a different collection.
+    final WnacgCollection? previous = _wnGalleryCache[aid]?.collection;
+    if (previous != null) {
+      for (final chapter in previous.chapters) {
+        if (identical(_wnCollectionOfChapter[chapter.aid], previous)) {
+          _wnCollectionOfChapter.remove(chapter.aid);
+        }
+      }
+    }
+    if (collection != null) {
+      for (final chapter in chapters) {
+        _wnCollectionOfChapter[chapter.aid] = collection;
+      }
+    }
     _wnGalleryCache[aid] = cache;
     return cache;
   }
@@ -3970,6 +3979,14 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
       );
     }
 
+    if (chapters.isEmpty || chapters.length < total) {
+      throw EHSiteException(
+        type: EHSiteExceptionType.internalError,
+        message: 'Incomplete wnacg collection',
+        shouldPauseAllDownloadTasks: false,
+      );
+    }
+
     // The site lists them last first for a reader who chose so.
     return list?.attributes['data-order'] == 'desc'
         ? chapters.reversed.toList()
@@ -3979,10 +3996,7 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
   /// The wnacg collection at [aid], asked from the site unless cached
   /// ([refresh]: asked again); null when [aid] is a gallery of its own.
   Future<WnacgCollection?> wnacgCollection(int aid, {bool refresh = false}) async {
-    if (refresh) {
-      _wnGalleryCache.remove(aid);
-    }
-    return (await _getWnGalleryCache(aid)).collection;
+    return (await _getWnGalleryCache(aid, refresh: refresh)).collection;
   }
 
   /// The collection that listed [chapterAid], among those opened in this run.
@@ -3992,12 +4006,13 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
   /// The collection [aid] as a list entry (for the favorites), once it has
   /// been opened in this run.
   Gallery? wnacgCollectionGallery(int aid) {
-    _WnacgGalleryCache? cache = _wnGalleryCache[aid];
-    return cache?.collection == null
-        ? null
-        : _buildWnGalleryDetail(
-            cache!,
-          ).toGallery().copyWith(chapterCount: cache.collection!.chapters.length);
+    final _WnacgGalleryCache? cache = _wnGalleryCache[aid];
+    if (cache == null || cache.collection == null) {
+      return null;
+    }
+    return _buildWnGalleryDetail(cache).toGallery()
+      ..pageCount = null
+      ..chapterCount = cache.collection!.chapters.length;
   }
 
   /// The title and the pages of the wnacg gallery [aid].

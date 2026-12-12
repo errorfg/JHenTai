@@ -205,8 +205,8 @@ mixin EHTagVoteLogicMixin<T extends StatefulWidget> on State<T> implements Login
 
     // The default tag set shortcut only applies to first-time adds; moving an
     // already-categorized tag or hitting a full default set falls back to the picker.
-    if (previousTagSetNo == null && preferenceSetting.enableDefaultTagSet.isTrue && userSetting.defaultTagSetNo.value != null) {
-      final int defaultNo = userSetting.defaultTagSetNo.value!;
+    final int? defaultNo = userSetting.defaultTagSetNo.value;
+    if (previousTagSetNo == null && preferenceSetting.enableDefaultTagSet.isTrue && defaultNo != null && myTagsSetting.hasTagSet(defaultNo)) {
       if (!myTagsSetting.isTagSetFull(defaultNo)) {
         await doAddNewTagSet(defaultNo, watch);
         return;

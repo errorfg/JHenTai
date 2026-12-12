@@ -12,8 +12,10 @@ import 'package:jhentai/src/database/database.dart';
 import 'package:jhentai/src/model/gallery.dart';
 import 'package:jhentai/src/model/gallery_image.dart';
 import 'package:jhentai/src/model/gallery_tag.dart';
+import 'package:jhentai/src/model/series.dart';
 import 'package:jhentai/src/network/wnacg_series.dart';
 import 'package:jhentai/src/service/cloud/pending_sync_tracker.dart';
+import 'package:jhentai/src/service/gallery_download_service.dart';
 import 'package:jhentai/src/service/history_service.dart';
 import 'package:jhentai/src/service/isolate_service.dart';
 import 'package:jhentai/src/service/local_config_service.dart';
@@ -21,6 +23,13 @@ import 'package:jhentai/src/service/log.dart';
 import 'package:jhentai/src/service/read_progress_service.dart';
 import 'package:jhentai/src/setting/style_setting.dart';
 import 'package:jhentai/src/widget/eh_gallery_list_card_.dart';
+import 'package:jhentai/src/widget/series_chapter_dialog.dart';
+import 'package:jhentai/src/widget/series_chapter_download_dialog.dart';
+
+class _Downloads extends GalleryDownloadService {
+  @override
+  bool containGallery(int gid) => gid == 601 || gid == wnacgGalleryUrl(602).storageGid;
+}
 
 class _SilentLogService extends LogService {
   @override
@@ -126,6 +135,26 @@ void main() {
     await tester.pump();
   }
 
+  testWidgets('the chapter badge and picker distinguish EH 601 from wnacg 601 and 602', (WidgetTester tester) async {
+    await prepare(tester);
+    final GalleryDownloadService previous = galleryDownloadService;
+    addTearDown(() => galleryDownloadService = previous);
+    galleryDownloadService = _Downloads();
+    final chapters = [for (final id in [601, 602]) SeriesChapter(id: id, url: wnacgGalleryUrl(id), name: 'Chapter $id')];
+    await tester.pumpWidget(MaterialApp(home: SeriesChapterDownloadDialog(chapters: chapters, currentChapterId: 601)));
+    final tiles = tester.widgetList<CheckboxListTile>(find.byType(CheckboxListTile)).toList();
+    expect(tiles.first.onChanged, isNotNull);
+    expect(tiles.last.onChanged, isNull);
+
+    await tester.pumpWidget(MaterialApp(
+      home: SeriesChapterDialog(reading: wnacgReadingService, chapters: chapters, currentChapterId: 601, onTap: (_) {}),
+    ));
+    expect(find.descendant(of: find.byKey(const Key('seriesChapter:601')), matching: find.byIcon(Icons.download_done)), findsNothing);
+    expect(find.descendant(of: find.byKey(const Key('seriesChapter:602')), matching: find.byIcon(Icons.download_done)), findsOneWidget);
+    await tester.pumpAndSettle();
+    await tester.runAsync(db.close);
+  });
+
   testWidgets('the card of a collection says how many chapters it has, and once it has been read where it stands', (WidgetTester tester) async {
     await prepare(tester);
 
@@ -133,6 +162,11 @@ void main() {
     await show(tester, _card(gid: _collection, chapterCount: 6));
     expect(find.text('6 ch.'), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsNothing);
+
+    // A favorite saved before the fix also has a page count of zero.
+    await show(tester, _card(gid: _collection, chapterCount: 6, pageCount: 0));
+    expect(find.text('6 ch.'), findsOneWidget);
+    expect(find.text('0P'), findsNothing);
 
     // Opened: its chapters are known; two read, the third at page 15 of 30.
     await tester.runAsync(() async {

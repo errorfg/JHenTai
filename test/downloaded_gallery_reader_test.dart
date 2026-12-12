@@ -1,14 +1,23 @@
+import 'dart:collection';
+
 import 'package:dio/dio.dart';
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jhentai/src/database/database.dart';
+import 'package:jhentai/src/model/gallery_detail.dart';
 import 'package:jhentai/src/model/gallery_image.dart';
+import 'package:jhentai/src/model/gallery_url.dart';
 import 'package:jhentai/src/model/read_page_info.dart';
+import 'package:jhentai/src/network/eh_request.dart';
 import 'package:jhentai/src/service/archive_download_service.dart';
+import 'package:jhentai/src/service/cloud/pending_sync_tracker.dart';
 import 'package:jhentai/src/service/gallery_download_service.dart';
 import 'package:jhentai/src/service/local_gallery_service.dart';
 import 'package:jhentai/src/service/log.dart';
+import 'package:jhentai/src/service/read_progress_service.dart';
 import 'package:jhentai/src/setting/read_setting.dart';
 import 'package:jhentai/src/utils/downloaded_gallery_reader.dart';
+import 'package:jhentai/src/utils/eh_spider_parser.dart';
 import 'package:jhentai/src/utils/speed_computer.dart';
 
 class _SilentLogService extends LogService {
@@ -22,6 +31,56 @@ class _SilentLogService extends LogService {
   void warning(Object msg, [Object? error, bool withStack = false]) {}
   @override
   void error(Object msg, [Object? error, StackTrace? stackTrace]) {}
+}
+
+class _ShorterEdition extends EHRequest {
+  @override
+  Future<T> requestDetailPage<T>({
+    required String galleryUrl,
+    int thumbnailsPageIndex = 0,
+    bool useCacheIfAvailable = true,
+    CancelToken? cancelToken,
+    required HtmlParser<T> parser,
+  }) async {
+    final details = GalleryDetail(
+      galleryUrl: GalleryUrl.parse(galleryUrl),
+      rawTitle: 'Shorter edition',
+      category: 'Manga',
+      cover: GalleryImage(url: ''),
+      pageCount: 20,
+      rating: 0,
+      realRating: 0,
+      hasRated: false,
+      ratingCount: 0,
+      favoriteCount: 0,
+      language: '',
+      publishTime: '',
+      isExpunged: false,
+      tags: LinkedHashMap(),
+      size: '',
+      torrentCount: '0',
+      torrentPageUrl: '',
+      archivePageUrl: '',
+      comments: [],
+      thumbnails: [],
+      thumbnailsPageCount: 1,
+    );
+    return (galleryDetails: details, apikey: '') as T;
+  }
+}
+
+class _OldDownload extends Fake implements GalleryDownloadInfo {
+  @override
+  String get group => 'first';
+}
+
+class _DownloadQueue extends GalleryDownloadService {
+  late GalleryDownloadedData queued;
+
+  @override
+  Future<void> downloadGallery(GalleryDownloadedData gallery, {bool resume = false}) async {
+    queued = gallery;
+  }
 }
 
 GalleryDownloadedData _gallery(int gid, String group) => GalleryDownloadedData(
@@ -141,6 +200,42 @@ void main() {
   });
 
   group('what the reader is given for a downloaded gallery', () {
+    test('updating a download corrects pre-mapped progress even if the new details page was never opened', () async {
+      appDb = AppDb.forTesting(NativeDatabase.memory());
+      addTearDown(appDb.close);
+      final originalRequest = ehRequest;
+      final originalTracker = pendingSyncTracker;
+      final originalProgress = readProgressService;
+      addTearDown(() {
+        ehRequest = originalRequest;
+        pendingSyncTracker = originalTracker;
+        readProgressService = originalProgress;
+      });
+      ehRequest = _ShorterEdition();
+      pendingSyncTracker = PendingSyncTracker();
+      readProgressService = ReadProgressService();
+      final old = _gallery(12345, 'first').copyWith(pageCount: 30);
+      final older = GalleryUrl.parse(old.galleryUrl);
+      final newer = GalleryUrl.parse(_gallery(12346, 'first').galleryUrl);
+      await readProgressService.updateReadProgress(older.contentKey, 29);
+      await readProgressService.takeOverFromOlderVersion(url: newer, older: older, pageCount: 0);
+      expect(await readProgressService.getReadProgressOf(newer), 29);
+
+      final queue = _DownloadQueue();
+      queue.galleryDownloadInfos[old.gid] = _OldDownload();
+      await queue.updateGallery(old, newer);
+      expect(await readProgressService.getReadProgressOf(newer), 19);
+      expect(await readProgressService.getReadProgressOf(older), 29);
+      expect((await readPageInfoOfDownloadedGallery(queue.queued)).initialIndex, 19);
+    });
+
+    test('positions inherited from a longer edition stay inside the opened book', () async {
+      final GalleryDownloadedData gallery = galleryDownloadService.gallerys.first;
+      expect((await readPageInfoOfDownloadedGallery(gallery, initialIndex: 29)).initialIndex, gallery.pageCount - 1);
+      expect((await readPageInfoOfDownloadedGallery(gallery, initialIndex: -1)).initialIndex, 0);
+      expect((await readPageInfoOfDownloadedGallery(gallery, initialIndex: 4)).initialIndex, 4);
+    });
+
     test('with the setting on, its previous and next book are the galleries beside it, opened on their first page', () async {
       final ReadPageInfo info = await readPageInfoOfDownloadedGallery(galleryDownloadService.gallerys[3], initialIndex: 6);
       expect(info.gid, 4);

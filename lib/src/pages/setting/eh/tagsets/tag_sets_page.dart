@@ -114,7 +114,7 @@ class TagSetsPage extends StatelessWidget {
         return InkWell(
           key: const Key('tagSetTitleSelector'),
           borderRadius: BorderRadius.circular(12),
-          onTap: state.tagSets.isEmpty ? null : () => _showTagSetManager(context),
+          onTap: state.tagSets.isEmpty || state.loadingState != LoadingState.success ? null : () => _showTagSetManager(context),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             child: Row(
@@ -437,14 +437,15 @@ class TagSetsPage extends StatelessWidget {
   }
 
   Future<void> _showTagSetColorDialog(BuildContext context, TagSetSummary tagSet) async {
-    final Color? existingColor = tagSet.number == state.currentTagSetNo
-        ? state.currentTagSetBackgroundColor
-        : myTagsSetting.onlineTags[tagSet.number]?.tagSetBackGroundColor;
+    final settings = logic.settingsOf(tagSet.number);
+    if (settings == null) {
+      return;
+    }
 
     final dynamic result = await showDialog(
       context: context,
       builder: (_) => EHTagColorSettingDialog(
-        initialColor: existingColor ?? UIConfig.ehWatchedTagDefaultBackGroundColor,
+        initialColor: settings.color ?? UIConfig.ehWatchedTagDefaultBackGroundColor,
       ),
     );
 
@@ -590,6 +591,14 @@ class _TagSetManagerPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return Obx(() {
+      // Groups other than the open one can finish loading while this panel is up.
+      myTagsSetting.revision.value;
+      return _buildPanel(context);
+    });
+  }
+
+  Widget _buildPanel(BuildContext context) {
     final TagSetsState state = logic.state;
     final ThemeData theme = Theme.of(context);
     final double maxHeight = MediaQuery.of(context).size.height * 0.7;
@@ -634,9 +643,9 @@ class _TagSetManagerPanel extends StatelessWidget {
                   final TagSetSummary summary = state.tagSets[index];
                   final bool isCurrent = summary.number == state.currentTagSetNo;
                   final OnlineTagSet? cached = myTagsSetting.onlineTags[summary.number];
-                  final bool enabled = isCurrent ? state.currentTagSetEnable : (cached?.enable ?? true);
-                  final Color dotColor = (isCurrent ? state.currentTagSetBackgroundColor : cached?.tagSetBackGroundColor) ??
-                      UIConfig.ehWatchedTagDefaultBackGroundColor;
+                  final settings = logic.settingsOf(summary.number);
+                  final bool? enabled = settings?.enabled;
+                  final Color dotColor = settings?.color ?? UIConfig.ehWatchedTagDefaultBackGroundColor;
                   final int? count = isCurrent ? state.tags.length : (cached?.count ?? summary.count);
                   final bool isFull = count != null && count >= kTagSetMaxTagCount;
 
@@ -650,7 +659,7 @@ class _TagSetManagerPanel extends StatelessWidget {
                   if (creatorCount != null && otherCount != null) {
                     subtitleParts.add('${'creatorTags'.tr} $creatorCount · ${'otherTags'.tr} $otherCount');
                   }
-                  if (!enabled) {
+                  if (enabled == false) {
                     subtitleParts.add('disabled'.tr);
                   }
 
@@ -666,7 +675,7 @@ class _TagSetManagerPanel extends StatelessWidget {
                       width: 14,
                       height: 14,
                       decoration: BoxDecoration(
-                        color: enabled ? dotColor : theme.disabledColor,
+                        color: enabled == true ? dotColor : theme.disabledColor,
                         shape: BoxShape.circle,
                         border: Border.all(color: theme.colorScheme.outlineVariant, width: 1),
                       ),
@@ -680,7 +689,7 @@ class _TagSetManagerPanel extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontWeight: isCurrent ? FontWeight.bold : FontWeight.normal,
-                              color: enabled ? null : theme.disabledColor,
+                              color: enabled == false ? theme.disabledColor : null,
                             ),
                           ),
                         ),
@@ -710,7 +719,9 @@ class _TagSetManagerPanel extends StatelessWidget {
                             onPickColor(summary);
                             break;
                           case 'toggle':
-                            onToggleEnable(summary, !enabled);
+                            if (enabled != null) {
+                              onToggleEnable(summary, !enabled);
+                            }
                             break;
                           case 'delete':
                             onDelete(summary);
@@ -724,30 +735,32 @@ class _TagSetManagerPanel extends StatelessWidget {
                             children: [
                               const Icon(Icons.edit_outlined, size: 18),
                               const SizedBox(width: 10),
-                              Text('renameTagSet'.tr),
+                              Flexible(child: Text('renameTagSet'.tr)),
                             ],
                           ),
                         ),
                         PopupMenuItem<String>(
                           value: 'color',
+                          enabled: settings != null,
                           child: Row(
                             children: [
                               const Icon(Icons.palette_outlined, size: 18),
                               const SizedBox(width: 10),
-                              Text('tagSetDefaultColor'.tr),
+                              Flexible(child: Text('tagSetDefaultColor'.tr)),
                             ],
                           ),
                         ),
-                        PopupMenuItem<String>(
-                          value: 'toggle',
-                          child: Row(
-                            children: [
-                              Icon(enabled ? Icons.visibility_off_outlined : Icons.visibility_outlined, size: 18),
-                              const SizedBox(width: 10),
-                              Text(enabled ? 'disable'.tr : 'enable'.tr),
-                            ],
+                        if (enabled != null)
+                          PopupMenuItem<String>(
+                            value: 'toggle',
+                            child: Row(
+                              children: [
+                                Icon(enabled ? Icons.visibility_off_outlined : Icons.visibility_outlined, size: 18),
+                                const SizedBox(width: 10),
+                                Flexible(child: Text(enabled ? 'disable'.tr : 'enable'.tr)),
+                              ],
+                            ),
                           ),
-                        ),
                         if (canDeleteThis) ...[
                           const PopupMenuDivider(),
                           PopupMenuItem<String>(
@@ -756,7 +769,7 @@ class _TagSetManagerPanel extends StatelessWidget {
                               children: [
                                 Icon(Icons.delete_outline, size: 18, color: UIConfig.alertColor(context)),
                                 const SizedBox(width: 10),
-                                Text('deleteTagSet'.tr, style: TextStyle(color: UIConfig.alertColor(context))),
+                                Flexible(child: Text('deleteTagSet'.tr, style: TextStyle(color: UIConfig.alertColor(context)))),
                               ],
                             ),
                           ),

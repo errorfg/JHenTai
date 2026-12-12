@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:jhentai/src/exception/eh_site_exception.dart';
 import 'package:jhentai/src/model/gallery.dart';
 import 'package:jhentai/src/model/gallery_detail.dart';
 import 'package:jhentai/src/model/gallery_page.dart';
@@ -252,6 +254,32 @@ void main() {
     expect(bundle.pageThumbnails().map((GalleryThumbnail t) => t.href), <String>['wn://602/1', 'wn://602/2', 'wn://602/3']);
     expect(await requests.wnacgSeries.chapterPageCount(wnacgGalleryUrl(601)), 2);
     expect(requests.wnacgSeries.chapterTitle(bundle, 0), 'The collected book 第1話 the book 1');
+  });
+
+  test('a favorite keeps the chapter count without an artificial zero page count', () async {
+    await requests.wnacgCollection(500);
+    final Gallery snapshot = Gallery.fromJson(jsonDecode(jsonEncode(requests.wnacgCollectionGallery(500))));
+    expect(snapshot.chapterCount, 14);
+    expect(snapshot.pageCount, isNull);
+  });
+
+  test('refresh drops removed chapters but leaves a chapter now listed by another collection alone', () async {
+    await requests.wnacgCollection(500);
+    site.pages['$_host/photos-index-aid-501.html'] = _collectionPage(chapters: [602, 700], total: 2, linksToSecondPage: false);
+    await requests.wnacgCollection(501);
+    site.pages['$_host/photos-index-aid-500.html'] = _collectionPage(chapters: [603, 604], total: 2, linksToSecondPage: false);
+    final WnacgCollection? updated = await requests.wnacgCollection(500, refresh: true);
+    expect(requests.wnacgSeries.isChapter(wnacgGalleryUrl(601)), isFalse);
+    expect(requests.wnacgCollectionOfChapter(602)?.id, 501);
+    expect(requests.wnacgCollectionOfChapter(603), same(updated));
+  });
+
+  test('a broken second page leaves the complete collection and the chapter lookup intact', () async {
+    final WnacgCollection? previous = await requests.wnacgCollection(500);
+    site.pages['$_host/photos-index-aid-500-page-2.html'] = '<html></html>';
+    await expectLater(requests.wnacgCollection(500, refresh: true), throwsA(isA<EHSiteException>()));
+    expect(await requests.wnacgCollection(500), same(previous));
+    expect(requests.wnacgCollectionOfChapter(614), same(previous));
   });
 
   test('a chapter keeps its progress where reading it by itself does, the collection its own records apart', () {

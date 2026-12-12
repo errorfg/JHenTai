@@ -155,7 +155,7 @@ class WatchedPageLogic extends BasePageLogic {
           state.loadingState == LoadingState.idle &&
           _autoFetchPagesUsed < maxAutoFetchPages) {
         _autoFetchPagesUsed++;
-        await super.loadMore();
+        await _loadPage();
       }
     } finally {
       _isAutoFetching = false;
@@ -296,14 +296,19 @@ class WatchedPageLogic extends BasePageLogic {
 
   @override
   Future<void> loadMore({bool checkLoadingState = true}) async {
+    await _loadPage(checkLoadingState: checkLoadingState);
+    await _autoFetchIfNeeded();
+  }
+
+  /// Check for a deferred jump after every page, including pages fetched
+  /// to fill the filtered list. Jumping clears the filter and stops the loop.
+  Future<void> _loadPage({bool checkLoadingState = true}) async {
     await super.loadMore(checkLoadingState: checkLoadingState);
     final int? pending = _pendingGid;
     if (pending != null && state.loadingState != LoadingState.loading) {
       _pendingGid = null;
       await jumpToGallery(pending);
-      return;
     }
-    await _autoFetchIfNeeded();
   }
 
   @override

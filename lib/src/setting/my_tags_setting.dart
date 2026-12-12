@@ -54,7 +54,8 @@ class MyTagsSetting with JHLifeCircleBeanErrorCatch implements JHLifeCircleBean 
   }
 
   Future<void> refreshAllOnlineTagSets() async {
-    if (!userSetting.hasLoggedIn()) {
+    final int? memberId = userSetting.ipbMemberId.value;
+    if (memberId == null) {
       return;
     }
 
@@ -78,6 +79,9 @@ class MyTagsSetting with JHLifeCircleBeanErrorCatch implements JHLifeCircleBean 
       return;
     }
 
+    if (userSetting.ipbMemberId.value != memberId) {
+      return;
+    }
     _applyPageInfo(defaultTagSetPageInfo, notify: false);
     log.info('refresh default tag set success, length: ${onlineTags[defaultTagSetPageInfo.currentTagSetNo]?.tags.length}');
 
@@ -90,8 +94,18 @@ class MyTagsSetting with JHLifeCircleBeanErrorCatch implements JHLifeCircleBean 
       await Future.wait(tasks);
     }
 
+    if (userSetting.ipbMemberId.value != memberId) {
+      return;
+    }
     hasLoadedOnlineTagSets = true;
     revision.value++;
+
+    // A group can also be deleted on another device. The selector lists
+    // every group even when a request for one group's contents failed.
+    final int? remembered = userSetting.defaultTagSetNo.value;
+    if (remembered != null && tagSetSummaries.isNotEmpty && !hasTagSet(remembered)) {
+      await userSetting.saveDefaultTagSetNo(null);
+    }
   }
 
   Future<void> refreshOnlineTagSets(int tagSetNo) async {
@@ -99,7 +113,8 @@ class MyTagsSetting with JHLifeCircleBeanErrorCatch implements JHLifeCircleBean 
   }
 
   Future<void> _fetchSingleTagSet(int tagSetNo, {required bool notify}) async {
-    if (!userSetting.hasLoggedIn()) {
+    final int? memberId = userSetting.ipbMemberId.value;
+    if (memberId == null) {
       return;
     }
 
@@ -123,6 +138,9 @@ class MyTagsSetting with JHLifeCircleBeanErrorCatch implements JHLifeCircleBean 
       return;
     }
 
+    if (userSetting.ipbMemberId.value != memberId) {
+      return;
+    }
     _applyPageInfo(pageInfo, notify: notify);
     log.info('refresh tag set: ${pageInfo.currentTagSetNo} success, length: ${onlineTags[pageInfo.currentTagSetNo]?.tags.length}');
   }
@@ -171,6 +189,8 @@ class MyTagsSetting with JHLifeCircleBeanErrorCatch implements JHLifeCircleBean 
       revision.value++;
     }
   }
+
+  bool hasTagSet(int tagSetNo) => tagSetSummaries.any((s) => s.number == tagSetNo);
 
   bool isTagSetFull(int tagSetNo) {
     final OnlineTagSet? cached = onlineTags[tagSetNo];

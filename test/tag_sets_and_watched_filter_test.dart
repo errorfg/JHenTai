@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:jhentai/src/database/database.dart';
+import 'package:jhentai/src/enum/config_enum.dart';
 import 'package:jhentai/src/exception/eh_parse_exception.dart';
 import 'package:jhentai/src/l18n/en_US.dart';
 import 'package:jhentai/src/l18n/ko_KR.dart';
@@ -21,12 +22,15 @@ import 'package:jhentai/src/model/gallery_tag.dart';
 import 'package:jhentai/src/model/gallery_url.dart';
 import 'package:jhentai/src/model/tag_set.dart';
 import 'package:jhentai/src/network/eh_request.dart';
+import 'package:jhentai/src/pages/setting/eh/tagsets/tag_sets_page.dart';
 import 'package:jhentai/src/pages/setting/eh/tagsets/tag_sets_page_logic.dart';
 import 'package:jhentai/src/pages/setting/eh/tagsets/tag_sets_page_state.dart';
 import 'package:jhentai/src/pages/watched/watched_page_logic.dart';
+import 'package:jhentai/src/service/local_config_service.dart';
 import 'package:jhentai/src/service/log.dart';
 import 'package:jhentai/src/service/watched_progress_service.dart';
 import 'package:jhentai/src/setting/my_tags_setting.dart';
+import 'package:jhentai/src/setting/user_setting.dart';
 import 'package:jhentai/src/utils/eh_spider_parser.dart';
 import 'package:jhentai/src/widget/eh_tag_edit_dialog.dart';
 
@@ -71,6 +75,36 @@ class _OfflineTagSetsLogic extends TagSetsLogic {
   @override
   // ignore: must_call_super
   void onInit() {}
+}
+
+class _TagSetRequests extends EHRequest {
+  final List<int> groups = [1, 2];
+  final List<({int number, bool enabled, String? color})> updates = [];
+
+  @override
+  Future<T> requestMyTagsPage<T>({int tagSetNo = 1, required HtmlParser<T> parser}) async {
+    return MyTagsPageInfo(
+      currentTagSetNo: tagSetNo,
+      tagSets: [for (final int number in groups) TagSetSummary(number: number, name: 'Group $number')],
+      tagSetEnable: tagSetNo == 1,
+      tagSetBackgroundColor: tagSetNo == 2 ? const Color(0xff112233) : null,
+      tags: [],
+      apikey: 'test',
+      canCreate: true,
+      canDelete: tagSetNo != 1,
+    ) as T;
+  }
+
+  @override
+  Future<T> requestUpdateTagSet<T>({required int tagSetNo, required bool enable, required String? color, HtmlParser<T>? parser}) async {
+    updates.add((number: tagSetNo, enabled: enable, color: color));
+    return null as T;
+  }
+
+  @override
+  Future<void> requestDeleteTagSet({required int tagSetNo}) async {
+    groups.remove(tagSetNo);
+  }
 }
 
 Gallery _makeGallery(int gid, List<(String, String)> rawTags) {
@@ -513,6 +547,86 @@ var tagset_name = "author (fav)";
     await logic.loadMoreFromList();
     await logic.loadMoreFromList();
     expect(logic.fetchCount, 4 + 2 * WatchedPageLogic.maxAutoFetchPages);
+  });
+
+  group('editing a group from the manager', () {
+    late _TagSetRequests requests;
+    late TagSetsLogic logic;
+
+    setUp(() async {
+      final EHRequest previousRequest = ehRequest;
+      final UserSetting previousUser = userSetting;
+      addTearDown(() {
+        ehRequest = previousRequest;
+        userSetting = previousUser;
+      });
+      ehRequest = requests = _TagSetRequests();
+      userSetting = UserSetting()..ipbMemberId.value = 1;
+      logic = _OfflineTagSetsLogic();
+      await logic.getCurrentTagSet();
+    });
+
+    test('a summary alone cannot submit partial settings, a loaded group preserves the other field', () async {
+      expect(logic.settingsOf(2), isNull);
+      await logic.handleUpdateTagSetColor(const Color(0xff00ff00), tagSetNo: 2);
+      await logic.handleToggleTagSetEnable(2, true);
+      expect(requests.updates, isEmpty);
+
+      await myTagsSetting.refreshOnlineTagSets(2);
+      await logic.handleUpdateTagSetColor(null, tagSetNo: 2);
+      expect(requests.updates.single, (number: 2, enabled: false, color: null));
+      await logic.handleToggleTagSetEnable(2, true);
+      expect(requests.updates.last, (number: 2, enabled: true, color: '#112233'));
+      await logic.handleToggleTagSetEnable(1, false);
+      expect(requests.updates.last, (number: 1, enabled: false, color: null));
+    });
+
+    testWidgets('the open manager enables edits only after the other group is loaded', (tester) async {
+      Get.put<TagSetsLogic>(logic);
+      await tester.pumpWidget(GetMaterialApp(home: TagSetsPage()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('tagSetTitleSelector')));
+      await tester.pumpAndSettle();
+
+      Future<void> showSecondGroupMenu() async {
+        await tester.tap(find.byIcon(Icons.more_horiz).last);
+        await tester.pumpAndSettle();
+      }
+
+      bool canEditColor() => tester.widget<PopupMenuItem<String>>(find.widgetWithText(PopupMenuItem<String>, 'tagSetDefaultColor')).enabled;
+
+      await showSecondGroupMenu();
+      expect(find.text('disable'), findsNothing);
+      expect(find.text('enable'), findsNothing);
+      expect(canEditColor(), isFalse);
+      await tester.tapAt(Offset.zero);
+      await tester.pumpAndSettle();
+
+      await myTagsSetting.refreshOnlineTagSets(2);
+      await tester.pumpAndSettle();
+      await showSecondGroupMenu();
+      expect(find.text('enable'), findsOneWidget);
+      expect(canEditColor(), isTrue);
+    });
+
+    test('deleting the remembered group also clears the saved shortcut', () async {
+      await userSetting.saveDefaultTagSetNo(2);
+      await logic.handleDeleteTagSet(2);
+      expect(userSetting.defaultTagSetNo.value, isNull);
+      expect(myTagsSetting.hasTagSet(2), isFalse);
+      final String? saved = await localConfigService.read(configKey: ConfigEnum.userSetting);
+      final UserSetting reloaded = UserSetting()..applyBeanConfig(saved!);
+      expect(reloaded.defaultTagSetNo.value, isNull);
+    });
+
+    test('a refresh preserves a valid default and forgets a group removed on another device', () async {
+      await userSetting.saveDefaultTagSetNo(2);
+      await myTagsSetting.refreshAllOnlineTagSets();
+      expect(userSetting.defaultTagSetNo.value, 2);
+      requests.groups.remove(2);
+      await myTagsSetting.refreshAllOnlineTagSets();
+      expect(userSetting.defaultTagSetNo.value, isNull);
+    });
   });
 
   group('TagSetsLogic category filter and multi-select', () {

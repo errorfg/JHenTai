@@ -332,7 +332,10 @@ class DetailsPageLogic extends GetxController
     state.apikey = detailPageInfo.apikey;
     state.nextPageIndexToLoadThumbnails = 1;
     final SeriesSource? series = _seriesSource;
-    if (series != null) {
+    if (series == null) {
+      // A refreshed wnacg collection may no longer list this gallery.
+      state.seriesBundle = null;
+    } else {
       // Served from the cache the detail request just filled.
       state.seriesBundle = await series.bundle(state.galleryUrl);
       // The list entry describes the album; from here on the chapter's own
@@ -1976,7 +1979,7 @@ class DetailsPageLogic extends GetxController
     // A chapter of a series reads on into the next chapters, downloaded or
     // not. A Tachiyomi chapter always reads this way: its pages are known.
     SeriesBundle? seriesChapter = state.seriesBundle;
-    if (seriesChapter != null && (seriesChapter.isMultiChapter || state.galleryUrl.isTachi)) {
+    if (seriesChapter != null && _seriesSource != null && (seriesChapter.isMultiChapter || state.galleryUrl.isTachi)) {
       unawaited(
         _openReader(
           await _seriesChapterSession(seriesChapter, initialIndex: forceIndex),

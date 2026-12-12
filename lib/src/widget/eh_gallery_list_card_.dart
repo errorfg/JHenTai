@@ -244,10 +244,10 @@ class EHGalleryListCard extends StatelessWidget {
             if (downloaded) _buildDownloadIcon(context).marginOnly(right: 4),
             if (gallery.isFavorite) _buildFavoriteIcon().marginOnly(right: 4),
             if (gallery.language != null) _buildLanguage(context).marginOnly(right: 4),
-            if (gallery.pageCount != null)
-              _buildPageCount(context)
-            else if (gallery.chapterCount != null)
-              _buildChapterCount(context),
+            if (gallery.chapterCount != null)
+              _buildChapterCount(context)
+            else if (gallery.pageCount != null)
+              _buildPageCount(context),
           ],
         ),
         const SizedBox(height: 2),

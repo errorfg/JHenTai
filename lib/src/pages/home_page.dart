@@ -63,10 +63,10 @@ class _HomePageState extends State<HomePage> with LoginRequiredMixin, WindowList
   @override
   void initState() {
     super.initState();
-    final String? launchLink = _takeLaunchLink();
+    final VoidCallback? openRequestedPage = _takeLaunchAction();
     if (!_ownPageReopened) {
       _ownPageReopened = true;
-      if (launchLink == null) {
+      if (openRequestedPage == null) {
         WidgetsBinding.instance.addPostFrameCallback((_) => reopenOwnPage());
       } else {
         // The gallery asked for is what this run is for: Komga or PDF opened
@@ -80,9 +80,13 @@ class _HomePageState extends State<HomePage> with LoginRequiredMixin, WindowList
     initToast(context);
     _initSharingIntent();
     _handleUrlInClipBoard();
-    if (launchLink != null) {
+    if (openRequestedPage != null) {
       // After the first frame, when the navigators exist.
-      WidgetsBinding.instance.addPostFrameCallback((_) => _openLaunchLink(launchLink));
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          openRequestedPage();
+        }
+      });
     }
 
     _listener = AppLifecycleListener(onResume: _handleUrlInClipBoard);
@@ -221,28 +225,30 @@ class _HomePageState extends State<HomePage> with LoginRequiredMixin, WindowList
   /// other software can open a gallery in this app. Taken once: a later home
   /// of the same run, after Komga or PDF, must not open it again. With a lock
   /// page the home is first built after unlocking.
-  String? _takeLaunchLink() {
+  VoidCallback? _takeLaunchAction() {
     if (!GetPlatform.isDesktop || launchArguments.isEmpty) {
       return null;
     }
-    log.info('Launch arguments: $launchArguments');
     final String? link = galleryLinkInLaunchArguments(launchArguments);
     launchArguments = <String>[];
-    return link;
-  }
-
-  void _openLaunchLink(String link) {
-    final GalleryUrl? galleryUrl = GalleryUrl.tryParse(link);
-    if (galleryUrl != null) {
-      _openGallery(galleryUrl);
-      return;
+    if (link == null) {
+      return null;
     }
-    final GalleryImagePageUrl? galleryImagePageUrl = GalleryImagePageUrl.tryParse(link);
-    if (galleryImagePageUrl != null) {
-      _openImagePage(galleryImagePageUrl);
-      return;
+    // Validate before deciding whether to discard the saved Komga/PDF page.
+    try {
+      final GalleryUrl? gallery = GalleryUrl.tryParse(link);
+      if (gallery != null) {
+        return () => _openGallery(gallery);
+      }
+      final GalleryImagePageUrl? image = GalleryImagePageUrl.tryParse(link);
+      if (image != null) {
+        return () => _openImagePage(image);
+      }
+    } on FormatException {
+      // A malformed numeric id can overflow int.parse in the URL parsers.
+      return null;
     }
-    toast('Invalid jump link', isShort: false);
+    return null;
   }
 
   void _openGallery(GalleryUrl galleryUrl) {

@@ -30,7 +30,8 @@ class ReadPageInfo {
 
   String? galleryUrl;
 
-  /// The page of the book to open it on.
+  /// The page to open. A saved position may come from a longer edition,
+  /// or an archive may have unpacked fewer pages than the gallery lists.
   final int initialIndex;
 
   /// Pages of the book; those of all the books in a reader are its state's.
@@ -82,7 +83,7 @@ class ReadPageInfo {
     this.token,
     required this.galleryTitle,
     this.galleryUrl,
-    required this.initialIndex,
+    required int initialIndex,
     required this.pageCount,
     this.isOriginal = false,
     required this.readProgressRecordStorageKey,
@@ -95,7 +96,7 @@ class ReadPageInfo {
     this.loadSiblingBook,
     this.siblingsAreChapters = false,
     this.readDirection,
-  });
+  }) : initialIndex = pageCount > 0 ? initialIndex.clamp(0, pageCount - 1) : 0;
 }
 
 /// One book of a reader that reads several in a row: [info] describes the

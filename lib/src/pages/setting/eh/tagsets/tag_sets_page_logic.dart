@@ -322,18 +322,48 @@ class TagSetsLogic extends GetxController with Scroll2TopLogicMixin {
     myTagsSetting.refreshOnlineTagSets(tagSetNo);
   }
 
-  Future<void> handleToggleTagSetEnable(int tagSetNo, bool enable) async {
-    final Color? preservedColor =
-        tagSetNo == state.currentTagSetNo ? state.currentTagSetBackgroundColor : myTagsSetting.onlineTags[tagSetNo]?.tagSetBackGroundColor;
+  /// Both fields are submitted together. A missing group is different from
+  /// a loaded group that uses the default color.
+  ({bool enabled, Color? color})? settingsOf(int tagSetNo) {
+    if (tagSetNo == state.currentTagSetNo) {
+      return state.loadingState == LoadingState.success
+          ? (enabled: state.currentTagSetEnable, color: state.currentTagSetBackgroundColor)
+          : null;
+    }
+    final OnlineTagSet? cached = myTagsSetting.onlineTags[tagSetNo];
+    return cached == null ? null : (enabled: cached.enable, color: cached.tagSetBackGroundColor);
+  }
 
+  Future<void> handleToggleTagSetEnable(int tagSetNo, bool enable) async {
+    final settings = settingsOf(tagSetNo);
+    if (settings == null) {
+      toast('getTagSetFailed'.tr);
+      return;
+    }
+    await _updateTagSet(tagSetNo, enable: enable, color: settings.color, showSuccess: true);
+  }
+
+  Future<void> handleUpdateTagSetColor(Color? newColor, {int? tagSetNo}) async {
+    final int targetNo = tagSetNo ?? state.currentTagSetNo;
+    final settings = settingsOf(targetNo);
+    if (settings == null) {
+      toast('getTagSetFailed'.tr);
+      return;
+    }
+    if (newColor != settings.color) {
+      await _updateTagSet(targetNo, enable: settings.enabled, color: newColor);
+    }
+  }
+
+  Future<void> _updateTagSet(int tagSetNo, {required bool enable, required Color? color, bool showSuccess = false}) async {
     state.loadingState = LoadingState.loading;
-    updateSafely([tagSetId, bodyId]);
+    updateSafely([titleId, tagSetId, bodyId]);
 
     try {
       await ehRequest.requestUpdateTagSet(
         tagSetNo: tagSetNo,
         enable: enable,
-        color: color2aRGBString(preservedColor),
+        color: color2aRGBString(color),
       );
     } on DioException catch (e) {
       log.error('updateTagSetFailed'.tr, e.errorMsg);
@@ -355,56 +385,17 @@ class TagSetsLogic extends GetxController with Scroll2TopLogicMixin {
       return;
     }
 
-    toast('success'.tr);
-    await getCurrentTagSet();
-    myTagsSetting.refreshOnlineTagSets(tagSetNo);
-  }
-
-  Future<void> handleUpdateTagSetColor(Color? newColor, {int? tagSetNo}) async {
-    final int targetNo = tagSetNo ?? state.currentTagSetNo;
-    final Color? oldColor =
-        targetNo == state.currentTagSetNo ? state.currentTagSetBackgroundColor : myTagsSetting.onlineTags[targetNo]?.tagSetBackGroundColor;
-    if (newColor == oldColor) {
-      return;
+    if (showSuccess) {
+      toast('success'.tr);
     }
-
-    final bool preservedEnable =
-        targetNo == state.currentTagSetNo ? state.currentTagSetEnable : (myTagsSetting.onlineTags[targetNo]?.enable ?? true);
-
-    state.loadingState = LoadingState.loading;
-    updateSafely([tagSetId, bodyId]);
-
-    try {
-      await ehRequest.requestUpdateTagSet(
-        tagSetNo: targetNo,
-        enable: preservedEnable,
-        color: color2aRGBString(newColor),
-      );
-    } on DioException catch (e) {
-      log.error('updateTagSetFailed'.tr, e.errorMsg);
-      snack('updateTagSetFailed'.tr, e.errorMsg ?? '', isShort: true);
-      state.loadingState = LoadingState.success;
-      updateSafely([titleId, tagSetId, bodyId]);
-      return;
-    } on EHSiteException catch (e) {
-      log.error('updateTagSetFailed'.tr, e.message);
-      snack('updateTagSetFailed'.tr, e.message, isShort: true);
-      state.loadingState = LoadingState.success;
-      updateSafely([titleId, tagSetId, bodyId]);
-      return;
-    } catch (e) {
-      log.error('updateTagSetFailed'.tr, e.toString());
-      snack('updateTagSetFailed'.tr, e.toString(), isShort: true);
-      state.loadingState = LoadingState.success;
-      updateSafely([titleId, tagSetId, bodyId]);
-      return;
+    if (tagSetNo != state.currentTagSetNo) {
+      await myTagsSetting.refreshOnlineTagSets(tagSetNo);
     }
-
     await getCurrentTagSet();
-    myTagsSetting.refreshOnlineTagSets(targetNo);
   }
 
   Future<void> handleDeleteTagSet(int tagSetNo) async {
+    final int? memberId = userSetting.ipbMemberId.value;
     state.loadingState = LoadingState.loading;
     updateSafely([tagSetId, bodyId]);
 
@@ -430,6 +421,9 @@ class TagSetsLogic extends GetxController with Scroll2TopLogicMixin {
       return;
     }
 
+    if (userSetting.ipbMemberId.value == memberId && userSetting.defaultTagSetNo.value == tagSetNo) {
+      await userSetting.saveDefaultTagSetNo(null);
+    }
     toast('deleteTagSetSuccess'.tr);
     if (tagSetNo == state.currentTagSetNo) {
       final TagSetSummary? fallback = state.tagSets.firstWhereOrNull((TagSetSummary s) => s.number != tagSetNo);

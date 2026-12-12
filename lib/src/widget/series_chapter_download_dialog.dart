@@ -48,7 +48,7 @@ class _SeriesChapterDownloadDialogState extends State<SeriesChapterDownloadDialo
 
   bool _downloaded(int index) {
     final SeriesChapter chapter = widget.chapters[index];
-    return widget.isDownloaded?.call(chapter.id) ?? galleryDownloadService.containGallery(chapter.url.gid);
+    return widget.isDownloaded?.call(chapter.id) ?? galleryDownloadService.containGallery(chapter.url.storageGid);
   }
 
   @override

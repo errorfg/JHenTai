@@ -237,7 +237,7 @@ class _SeriesChapterDialogState extends State<SeriesChapterDialog> {
             Icon(Icons.check, size: 18, color: faded)
           else if (progress.inProgress)
             Text(progress.pageText, style: Theme.of(context).textTheme.bodySmall),
-          if (galleryDownloadService.containGallery(chapter.url.gid))
+          if (galleryDownloadService.containGallery(chapter.url.storageGid))
             const Padding(
               padding: EdgeInsets.only(left: 8),
               child: Icon(Icons.download_done, size: 18),

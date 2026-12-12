@@ -331,11 +331,19 @@ class GalleryDownloadService extends GetxController with GridBasePageServiceMixi
     try {
       final GalleryUrl? oldUrl = GalleryUrl.tryParse(oldGallery.galleryUrl);
       if (oldUrl != null) {
-        await readProgressService.takeOverFromOlderVersion(
+        final bool inherited = await readProgressService.takeOverFromOlderVersion(
           url: newGalleryDetail.galleryUrl,
           older: oldUrl,
           pageCount: newGalleryDetail.pageCount,
         );
+        // The old details page may already have copied progress before the
+        // new page count was known. This path can bypass the new details page.
+        if (!inherited) {
+          await readProgressService.clampProgressToPageCount(
+            url: newGalleryDetail.galleryUrl,
+            pageCount: newGalleryDetail.pageCount,
+          );
+        }
       }
     } catch (e) {
       log.warning('Carry progress when updating downloaded gallery failed', e);
