@@ -11,11 +11,11 @@
 
 ## 3. 接口规则
 
-- 接口域名：内置 `www.cdnhjk.net`、`www.cdngwc.cc`、`www.cdngwc.net`、`www.cdngwc.club`；启动后从三个域名服务器之一获取最新列表（响应去掉开头非 ASCII 字符后，按下文解密，密钥 `diosfjckwpqpdfjkvnqQjsik`，取 `Server` 字段）。请求失败时依次换下一个域名。
-- 请求头：`token = md5(ts + secret)`，`tokenparam = "ts,2.1.7"`，`user-agent` 使用参考实现中的安卓 WebView 标识。`secret` 一般为 `185Hcomic3PAPP7R`；`/chapter_view_template` 使用 `18comicAPPContent` 且必须用当前时间戳。
+- 接口域名：内置 `www.cdngwc.net`、`www.cdngwc.club`、`www.cdnutc.club`、`www.cdnutc.cc`、`www.cdnutc.me`（2026-12-13 按参考实现 v2.7.15 更新）；启动后从三个域名服务器之一获取最新列表（响应去掉开头非 ASCII 字符后，按下文解密，密钥 `diosfjckwpqpdfjkvnqQjsik`，取 `Server` 字段）。请求失败时依次换下一个域名。
+- 请求头：`token = md5(ts + secret)`，`tokenparam = "ts,2.1.15"`（2026-12-13 由 2.1.7 更新），`user-agent` 使用参考实现中的安卓 WebView 标识。`secret` 一般为 `185Hcomic3PAPP7R`；`/chapter_view_template` 使用 `18comicAPPContent` 且必须用当前时间戳。
 - 响应：`{code, errorMsg, data}`，`data` 为 Base64，AES-ECB 解密，密钥为 `md5(ts + 185Hcomic3PAPP7R)` 的 32 个十六进制字符，去掉 PKCS7 填充后是 JSON。
 - 首次请求前调用一次 `/setting` 获取 cookies，之后的接口请求携带这些 cookies。
-- 图片域名：`cdn-msp.jmapiproxy1.cc` 等 6 个，图片地址 `https://{图片域名}/media/photos/{章节ID}/{文件名}`，封面 `https://{图片域名}/media/albums/{本子ID}_3x4.jpg`。
+- 图片域名：`cdn-msp.jmapiproxy1.cc` 等 8 个（2026-12-13 按参考实现更新），图片地址 `https://{图片域名}/media/photos/{章节ID}/{文件名}`，封面 `https://{图片域名}/media/albums/{本子ID}_3x4.jpg`。
 - 图片切割：`scramble_id` 由 `/chapter_view_template` 的 `var scramble_id = (\d+);` 得到，取不到时用 220980。段数：章节 ID 小于 `scramble_id` 为 0（不切割）；小于 268850 为 10；否则 `x = 章节ID < 421926 ? 10 : 8`，`段数 = (md5(章节ID + 文件名去扩展名) 最后一个字符的码值 % x) * 2 + 2`。还原：把图片按高度等分成段数条（余数归第一条），原图自下而上的第 i 条放到结果自上而下的第 i 个位置。
 
 ## 4. 标识与数据模型

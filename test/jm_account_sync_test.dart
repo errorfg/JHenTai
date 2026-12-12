@@ -114,20 +114,20 @@ void main() {
       await jmSetting.saveMeasurement(
         const JmLineMeasurement(
           api: <String, Duration?>{'a.test': Duration(seconds: 4), 'b.test': null, 'c.test': Duration(milliseconds: 500)},
-          image: <String, Duration?>{'cdn-msp.jmapiproxy1.cc': Duration(seconds: 3), 'cdn-msp.jmapinodeudzn.net': Duration(milliseconds: 900)},
+          image: <String, Duration?>{'cdn-msp.jmapiproxy1.cc': Duration(seconds: 3), 'cdn-msp.jmapiproxy2.cc': Duration(milliseconds: 900)},
           recommendedImageHost: 'tencent.example.test',
         ),
       );
       // Fastest first, not measured next, failed last.
       expect(jmSetting.orderedApiDomains(), <String>['c.test', 'a.test', 'd.test', 'b.test']);
-      expect(jmSetting.imageDomain, 'cdn-msp.jmapinodeudzn.net');
+      expect(jmSetting.imageDomain, 'cdn-msp.jmapiproxy2.cc');
       expect(jmSetting.imageDomainChoices(), contains('tencent.example.test'));
 
       await jmSetting.savePreferredApiDomain('a.test');
       await jmSetting.savePreferredImageDomain('cdn-msp.jmapiproxy1.cc');
       expect(jmSetting.orderedApiDomains().first, 'a.test');
       expect(jmSetting.imageDomain, 'cdn-msp.jmapiproxy1.cc');
-      expect(jmSetting.autoImageDomain, 'cdn-msp.jmapinodeudzn.net');
+      expect(jmSetting.autoImageDomain, 'cdn-msp.jmapiproxy2.cc');
     });
 
     test('without a measurement the server recommendation is used', () {
