@@ -32,6 +32,7 @@ import 'package:jhentai/src/network/jh_request.dart';
 import 'package:jhentai/src/network/jm/jm_image.dart';
 import 'package:jhentai/src/service/local_config_service.dart';
 import 'package:jhentai/src/service/log.dart';
+import 'package:jhentai/src/service/read_progress_service.dart';
 import 'package:jhentai/src/service/super_resolution_service.dart';
 import 'package:jhentai/src/setting/download_setting.dart';
 import 'package:jhentai/src/setting/site_setting.dart';
@@ -326,6 +327,19 @@ class GalleryDownloadService extends GetxController with GridBasePageServiceMixi
       tags: tagMap2TagString(newGalleryDetail.tags),
       tagRefreshTime: DateTime.now().toString(),
     );
+
+    try {
+      final GalleryUrl? oldUrl = GalleryUrl.tryParse(oldGallery.galleryUrl);
+      if (oldUrl != null) {
+        await readProgressService.takeOverFromOlderVersion(
+          url: newGalleryDetail.galleryUrl,
+          older: oldUrl,
+          pageCount: newGalleryDetail.pageCount,
+        );
+      }
+    } catch (e) {
+      log.warning('Carry progress when updating downloaded gallery failed', e);
+    }
 
     downloadGallery(newGallery);
   }

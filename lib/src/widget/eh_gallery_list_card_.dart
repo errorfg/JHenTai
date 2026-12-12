@@ -268,7 +268,7 @@ class EHGalleryListCard extends StatelessWidget {
   Widget _buildReadingProgress(BuildContext context) {
     return GetBuilder<ReadProgressService>(
       init: Get.find<ReadProgressService>(),
-      id: '${ReadProgressService.readProgressUpdateId}::${gallery.gid}',
+      id: '${ReadProgressService.readProgressUpdateId}::${gallery.galleryUrl.contentKey}',
       builder: (_) {
         return FutureBuilder<(int, int?)>(
           future: _getReadProgressAndPageCount(),

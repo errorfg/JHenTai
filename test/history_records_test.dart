@@ -1,7 +1,9 @@
 import 'dart:convert';
 
 import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
 import 'package:jhentai/src/database/dao/gallery_history_dao.dart';
 import 'package:jhentai/src/database/database.dart';
 import 'package:jhentai/src/model/gallery_history_model.dart';
@@ -171,6 +173,59 @@ void main() {
       await readProgressService.deleteReadProgress('eh:3500000');
       expect(await readProgressService.takeOverFromOlderVersion(url: eh(3500000), older: eh(3400000), pageCount: 25), isFalse);
       expect(await readProgressService.getReadProgressEntryOf(eh(3500000)), isNull);
+    });
+
+    test('pre-mapped progress with unknown pageCount clamps when newer version has fewer pages', () async {
+      await readProgressService.updateReadProgress('eh:3400010', 29);
+      expect(await readProgressService.takeOverFromOlderVersion(url: eh(3500010), older: eh(3400010), pageCount: 0), isTrue);
+      expect(await readProgressService.getReadProgressOf(eh(3500010)), 29);
+
+      expect(await readProgressService.clampProgressToPageCount(url: eh(3500010), pageCount: 20), isTrue);
+      expect(await readProgressService.getReadProgressOf(eh(3500010)), 19);
+      expect(await readProgressService.clampProgressToPageCount(url: eh(3500010), pageCount: 20), isFalse);
+    });
+
+    testWidgets('inheriting progress notifies contentKey UI listeners and clearCacheAndRefresh wakes them', (WidgetTester tester) async {
+      final GalleryUrl older = eh(3400020);
+      final GalleryUrl newer = eh(3500020);
+      await tester.runAsync(() => readProgressService.updateReadProgress(older.contentKey, 14));
+
+      int builds = 0;
+      int displayedIndex = 0;
+      await tester.pumpWidget(
+        GetMaterialApp(
+          home: Scaffold(
+            body: GetBuilder<ReadProgressService>(
+              init: readProgressService,
+              id: '${ReadProgressService.readProgressUpdateId}::${newer.contentKey}',
+              builder: (_) {
+                builds++;
+                return Text(displayedIndex == 0 ? 'read' : 'P${displayedIndex + 1}');
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('read'), findsOneWidget);
+      final int buildsBefore = builds;
+
+      // Inherit progress: the contentKey-scoped listener must rebuild immediately.
+      final bool tookOver = (await tester.runAsync(() async {
+        final bool ok = await readProgressService.takeOverFromOlderVersion(url: newer, older: older, pageCount: 25);
+        displayedIndex = await readProgressService.getReadProgressOf(newer);
+        return ok;
+      }))!;
+      await tester.pump();
+      expect(tookOver, isTrue);
+      expect(builds, greaterThan(buildsBefore));
+      expect(find.text('P15'), findsOneWidget);
+
+      // clearCacheAndRefresh (used after cloud sync) must also wake cached contentKey listeners.
+      final int buildsBeforeRefresh = builds;
+      readProgressService.clearCacheAndRefresh();
+      await tester.pump();
+      expect(builds, greaterThan(buildsBeforeRefresh));
     });
   });
 }

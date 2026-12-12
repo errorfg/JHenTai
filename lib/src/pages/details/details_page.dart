@@ -32,6 +32,7 @@ import 'package:jhentai/src/widget/eh_wheel_speed_controller.dart';
 import 'package:jhentai/src/widget/icon_text_button.dart';
 import 'package:jhentai/src/extension/get_logic_extension.dart';
 import 'package:jhentai/src/model/series.dart';
+import 'package:jhentai/src/service/read_progress_service.dart';
 import 'package:jhentai/src/service/series_reading_service.dart';
 import 'package:jhentai/src/widget/series_chapter_dialog.dart';
 import 'package:jhentai/src/widget/loading_state_indicator.dart';
@@ -1318,44 +1319,48 @@ class DetailsPage extends StatelessWidget with Scroll2TopPageMixin {
             state.gallery?.pageCount == null &&
             state.galleryMetadata?.pageCount == null;
 
-        return GetBuilder<DetailsPageLogic>(
-          id: DetailsPageLogic.readButtonId,
-          global: false,
-          init: logic,
-          builder: (_) {
-            Future<int> future = logic.getReadIndexRecord();
-            return FutureBuilder(
-              future: future,
-              initialData: 0,
-              builder: (_, AsyncSnapshot<int> snapshot) {
-                int readIndexRecord = snapshot.data ?? 0;
-                String text = (readIndexRecord == 0
-                    ? 'read'.tr
-                    : 'P${readIndexRecord + 1}');
+        return GetBuilder<ReadProgressService>(
+          init: readProgressService,
+          id: '${ReadProgressService.readProgressUpdateId}::${state.galleryUrl.contentKey}',
+          builder: (_) => GetBuilder<DetailsPageLogic>(
+            id: DetailsPageLogic.readButtonId,
+            global: false,
+            init: logic,
+            builder: (_) {
+              Future<int> future = logic.getReadIndexRecord();
+              return FutureBuilder(
+                future: future,
+                initialData: 0,
+                builder: (_, AsyncSnapshot<int> snapshot) {
+                  int readIndexRecord = snapshot.data ?? 0;
+                  String text = (readIndexRecord == 0
+                      ? 'read'.tr
+                      : 'P${readIndexRecord + 1}');
 
-                return IconTextButton(
-                  width: UIConfig.detailsPageActionExtent,
-                  icon: Icon(
-                    Icons.visibility,
-                    color: disabled
-                        ? UIConfig.detailsPageActionDisabledIconColor(context)
-                        : UIConfig.detailsPageActionIconColor(context),
-                  ),
-                  text: Text(
-                    text,
-                    style: TextStyle(
-                      fontSize: UIConfig.detailsPageActionTextSize,
+                  return IconTextButton(
+                    width: UIConfig.detailsPageActionExtent,
+                    icon: Icon(
+                      Icons.visibility,
                       color: disabled
                           ? UIConfig.detailsPageActionDisabledIconColor(context)
-                          : UIConfig.detailsPageActionTextColor(context),
-                      height: 1,
+                          : UIConfig.detailsPageActionIconColor(context),
                     ),
-                  ),
-                  onPressed: disabled ? null : logic.goToReadPage,
-                );
-              },
-            );
-          },
+                    text: Text(
+                      text,
+                      style: TextStyle(
+                        fontSize: UIConfig.detailsPageActionTextSize,
+                        color: disabled
+                            ? UIConfig.detailsPageActionDisabledIconColor(context)
+                            : UIConfig.detailsPageActionTextColor(context),
+                        height: 1,
+                      ),
+                    ),
+                    onPressed: disabled ? null : logic.goToReadPage,
+                  );
+                },
+              );
+            },
+          ),
         );
       },
     );

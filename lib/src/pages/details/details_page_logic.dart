@@ -354,10 +354,14 @@ class DetailsPageLogic extends GetxController
       state.galleryDetails!.comments,
     );
 
-    await _carryProgressFromOlderVersion();
+    final bool progressChanged = await _carryProgressFromOlderVersion();
 
     state.loadingState = LoadingState.success;
-    updateSafely(_judgeUpdateIds());
+    final List<Object> updateIds = _judgeUpdateIds();
+    if (progressChanged && !updateIds.contains(readButtonId)) {
+      updateIds.add(readButtonId);
+    }
+    updateSafely(updateIds);
 
     SchedulerBinding.instance.scheduleTask(
       () => historyService.record(_historyModel()),
@@ -2248,28 +2252,67 @@ class DetailsPageLogic extends GetxController
     return null;
   }
 
-  /// E-Hentai gives a gallery updated by its uploader another gid: the new
-  /// version takes over the progress of the one it replaces, see
-  /// [ReadProgressService.takeOverFromOlderVersion].
-  Future<void> _carryProgressFromOlderVersion() async {
-    final GalleryUrl? parent = state.galleryDetails?.parentGalleryUrl;
+  /// E-Hentai gives a gallery updated by its uploader another gid:
+  /// - When opening a newer version (has [GalleryDetail.parentGalleryUrl]), take
+  ///   over the older version's progress within the new page count.
+  /// - When opening an older version (has [GalleryDetail.childrenGallerys]),
+  ///   pre-map progress forward to its newer versions without extra requests so
+  ///   their cards/details already reflect progress.
+  /// Returns whether the current gallery's own read progress changed.
+  Future<bool> _carryProgressFromOlderVersion() async {
+    final GalleryDetail? details = state.galleryDetails;
     final GalleryUrl url = state.galleryUrl;
-    if (parent == null || !features.olderVersions) {
-      return;
+    if (details == null || !features.olderVersions) {
+      return false;
     }
+
+    bool currentChanged = false;
+    final GalleryUrl? parent = details.parentGalleryUrl;
+    if (parent != null) {
+      try {
+        currentChanged = await readProgressService.takeOverFromOlderVersion(
+          url: url,
+          older: parent,
+          pageCount: details.pageCount,
+        );
+      } catch (e) {
+        log.warning('Carry progress from the older version failed', e);
+      }
+    }
+
     try {
-      await readProgressService.takeOverFromOlderVersion(
-        url: url,
-        older: parent,
-        pageCount: state.galleryDetails!.pageCount,
-      );
+      if (await readProgressService.clampProgressToPageCount(url: url, pageCount: details.pageCount)) {
+        currentChanged = true;
+      }
     } catch (e) {
-      log.warning('Carry progress from the older version failed', e);
+      log.warning('Clamp progress to page count failed', e);
     }
+
+    final List<({GalleryUrl galleryUrl, String title, String updateTime})>? children = details.childrenGallerys;
+    if (children != null && children.isNotEmpty) {
+      for (final ({GalleryUrl galleryUrl, String title, String updateTime}) child in children) {
+        try {
+          await readProgressService.takeOverFromOlderVersion(
+            url: child.galleryUrl,
+            older: url,
+            pageCount: 0,
+          );
+        } catch (e) {
+          log.warning('Carry progress to the newer version failed', e);
+        }
+      }
+    }
+
+    return currentChanged;
   }
 
   Future<int> getReadIndexRecord() async {
-    return readProgressService.getReadProgressOf(state.galleryUrl);
+    final int index = await readProgressService.getReadProgressOf(state.galleryUrl);
+    final int? pageCount = state.galleryDetails?.pageCount ?? state.gallery?.pageCount ?? state.galleryMetadata?.pageCount;
+    if (pageCount != null && pageCount > 0 && index >= pageCount) {
+      return pageCount - 1;
+    }
+    return index;
   }
 
   /// The history entry of this page. A multi-chapter series is one entry,
