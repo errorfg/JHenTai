@@ -69,6 +69,10 @@ EHRequest ehRequest = EHRequest();
 
 class EHRequest with JHLifeCircleBeanErrorCatch implements JHLifeCircleBean {
   late final Dio _dio;
+
+  /// Lets a test answer the requests itself.
+  @visibleForTesting
+  void useDioForTest(Dio dio) => _dio = dio;
   late final EHCookieManager _cookieManager;
   late final EHCacheManager _cacheManager;
   late final EHIpProvider _ehIpProvider;
@@ -2021,11 +2025,14 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
   }
 
   Map<String, dynamic> _extractNhToGalleryJson(String html) {
+    // The data is the object passed to N.gallery(). It is taken by its
+    // braces: what the page puts after it has changed before (a comment and
+    // a try block came between it and gallery.init()).
     RegExpMatch? match = RegExp(
-      r'var gallery = new N\.gallery\((\{.*?\})\);\s*gallery\.init',
-      dotAll: true,
+      r'var gallery = new N\.gallery\(\s*(?=\{)',
     ).firstMatch(html);
-    if (match == null) {
+    String? object = match == null ? null : _jsObjectAt(html, match.end);
+    if (object == null) {
       throw EHSiteException(
         type: EHSiteExceptionType.internalError,
         message: 'Unsupported nhentai.to detail parser',
@@ -2033,7 +2040,7 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
       );
     }
 
-    String rawJson = _sanitizeJsJson(match.group(1)!);
+    String rawJson = _sanitizeJsJson(object);
     dynamic decoded = jsonDecode(rawJson);
     if (decoded is Map<String, dynamic>) {
       return decoded;
@@ -2046,6 +2053,34 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
       message: 'Unexpected nhentai.to gallery payload',
       shouldPauseAllDownloadTasks: false,
     );
+  }
+
+  /// The object literal of [source] whose opening brace is at [start], up to
+  /// the brace that closes it; braces inside strings do not count. Null when
+  /// it is never closed.
+  String? _jsObjectAt(String source, int start) {
+    int depth = 0;
+    int? quote;
+    for (int i = start; i < source.length; i++) {
+      final int c = source.codeUnitAt(i);
+      if (quote != null) {
+        if (c == 0x5C) {
+          i++; // the escaped character
+        } else if (c == quote) {
+          quote = null;
+        }
+      } else if (c == 0x22 || c == 0x27) {
+        quote = c;
+      } else if (c == 0x7B) {
+        depth++;
+      } else if (c == 0x7D) {
+        depth--;
+        if (depth == 0) {
+          return source.substring(start, i + 1);
+        }
+      }
+    }
+    return null;
   }
 
   /// Remove trailing commas that are valid in JavaScript but invalid in JSON.
@@ -3685,20 +3720,27 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
     // Parse tags
     LinkedHashMap<String, List<GalleryTag>> tags = LinkedHashMap();
     var tagElements = detailDoc.querySelectorAll('.tagshow');
+    // Each `.tagshow` is the link of a tag itself.
     for (var tagEl in tagElements) {
-      var tagLink = tagEl.querySelector('a');
-      if (tagLink != null) {
-        String tagName = tagLink.text.trim();
-        if (tagName.isNotEmpty) {
-          tags
-              .putIfAbsent('tag', () => [])
-              .add(
-                GalleryTag(
-                  tagData: TagData(namespace: 'tag', key: tagName),
-                ),
-              );
-        }
+      String tagName = tagEl.text.trim();
+      if (tagName.isEmpty) {
+        continue;
       }
+      tags
+          .putIfAbsent('tag', () => [])
+          .add(
+            GalleryTag(
+              tagData: TagData(namespace: 'tag', key: tagName),
+            ),
+          );
+    }
+
+    String? uploader = detailDoc
+        .querySelector('.asTBcell.uwuinfo > a > p')
+        ?.text
+        .trim();
+    if (uploader != null && uploader.isEmpty) {
+      uploader = null;
     }
 
     // Fetch gallery page (image list)
@@ -3720,6 +3762,7 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
       category: category,
       imageCount: detailImageCount ?? imageInfos.length,
       publishTime: publishTime,
+      uploader: uploader,
       tags: tags,
     );
 
@@ -3803,7 +3846,7 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
       favoriteTagName: null,
       favoriteCount: 0,
       language: 'N/A',
-      uploader: null,
+      uploader: cache.uploader,
       publishTime: cache.publishTime,
       isExpunged: false,
       tags: cache.tags,
@@ -4059,6 +4102,7 @@ class _WnacgGalleryCache {
   final String category;
   final int imageCount;
   final String publishTime;
+  final String? uploader;
   final LinkedHashMap<String, List<GalleryTag>> tags;
 
   const _WnacgGalleryCache({
@@ -4070,6 +4114,7 @@ class _WnacgGalleryCache {
     required this.category,
     required this.imageCount,
     required this.publishTime,
+    required this.uploader,
     required this.tags,
   });
 }
