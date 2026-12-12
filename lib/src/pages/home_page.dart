@@ -4,17 +4,20 @@ import 'package:clipboard/clipboard.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:jhentai/src/model/gallery_image_page_url.dart';
+import 'package:jhentai/src/model/content_scheme.dart';
 import 'package:jhentai/src/model/gallery_url.dart';
 import 'package:jhentai/src/pages/details/details_page_logic.dart';
 import 'package:jhentai/src/pages/gallery_image/gallery_image_page_logic.dart';
 import 'package:jhentai/src/pages/layout/desktop/desktop_layout_page.dart';
 import 'package:jhentai/src/pages/layout/mobile_v2/mobile_layout_page_v2.dart';
 import 'package:jhentai/src/pages/layout/tablet_v2/tablet_layout_page_v2.dart';
+import 'package:jhentai/src/setting/scheme_setting.dart';
 import 'package:jhentai/src/setting/style_setting.dart';
 import 'package:jhentai/src/setting/user_setting.dart';
 import 'package:jhentai/src/service/log.dart';
 import 'package:jhentai/src/widget/scheme_header.dart';
 import 'package:jhentai/src/utils/iphone_duo.dart';
+import 'package:jhentai/src/utils/launch_arguments.dart';
 import 'package:jhentai/src/utils/toast_util.dart';
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 import 'package:window_manager/window_manager.dart';
@@ -60,13 +63,27 @@ class _HomePageState extends State<HomePage> with LoginRequiredMixin, WindowList
   @override
   void initState() {
     super.initState();
+    final String? launchLink = _takeLaunchLink();
     if (!_ownPageReopened) {
       _ownPageReopened = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) => reopenOwnPage());
+      if (launchLink == null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => reopenOwnPage());
+      } else {
+        // The gallery asked for is what this run is for: Komga or PDF opened
+        // again over the home would cover it.
+        final ContentScheme? ownPage = schemeSetting.ownPage.value;
+        if (ownPage != null) {
+          schemeSetting.closeOwnPage(ownPage);
+        }
+      }
     }
     initToast(context);
     _initSharingIntent();
     _handleUrlInClipBoard();
+    if (launchLink != null) {
+      // After the first frame, when the navigators exist.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _openLaunchLink(launchLink));
+    }
 
     _listener = AppLifecycleListener(onResume: _handleUrlInClipBoard);
   }
@@ -195,6 +212,59 @@ class _HomePageState extends State<HomePage> with LoginRequiredMixin, WindowList
     );
   }
 
+  /// The link given on the command line (`-g <link>`, desktop only), so that
+  /// other software can open a gallery in this app. Taken once: a later home
+  /// of the same run, after Komga or PDF, must not open it again. With a lock
+  /// page the home is first built after unlocking.
+  String? _takeLaunchLink() {
+    if (!GetPlatform.isDesktop || launchArguments.isEmpty) {
+      return null;
+    }
+    log.info('Launch arguments: $launchArguments');
+    final String? link = galleryLinkInLaunchArguments(launchArguments);
+    launchArguments = <String>[];
+    return link;
+  }
+
+  void _openLaunchLink(String link) {
+    final GalleryUrl? galleryUrl = GalleryUrl.tryParse(link);
+    if (galleryUrl != null) {
+      _openGallery(galleryUrl);
+      return;
+    }
+    final GalleryImagePageUrl? galleryImagePageUrl = GalleryImagePageUrl.tryParse(link);
+    if (galleryImagePageUrl != null) {
+      _openImagePage(galleryImagePageUrl);
+      return;
+    }
+    toast('Invalid jump link', isShort: false);
+  }
+
+  void _openGallery(GalleryUrl galleryUrl) {
+    if (!galleryUrl.isEH && !userSetting.hasLoggedIn()) {
+      showLoginToast();
+      return;
+    }
+    toRoute(
+      Routes.details,
+      arguments: DetailsPageArgument(galleryUrl: galleryUrl),
+      offAllBefore: false,
+      preventDuplicates: false,
+    );
+  }
+
+  void _openImagePage(GalleryImagePageUrl galleryImagePageUrl) {
+    if (!galleryImagePageUrl.isEH && !userSetting.hasLoggedIn()) {
+      showLoginToast();
+      return;
+    }
+    toRoute(
+      Routes.imagePage,
+      arguments: GalleryImagePageArgument(galleryImagePageUrl: galleryImagePageUrl),
+      offAllBefore: false,
+    );
+  }
+
   /// a gallery url exists in clipboard, show dialog to check whether enter detail page
   void _handleUrlInClipBoard() async {
     if (advancedSetting.enableCheckClipboard.isFalse) {
@@ -219,35 +289,14 @@ class _HomePageState extends State<HomePage> with LoginRequiredMixin, WindowList
       snack(
         'galleryUrlDetected'.tr,
         '${'galleryUrlDetectedHint'.tr}: ${galleryUrl.url}',
-        onPressed: () {
-          if (!galleryUrl.isEH && !userSetting.hasLoggedIn()) {
-            showLoginToast();
-            return;
-          }
-          toRoute(
-            Routes.details,
-            arguments: DetailsPageArgument(galleryUrl: galleryUrl),
-            offAllBefore: false,
-            preventDuplicates: false,
-          );
-        },
+        onPressed: () => _openGallery(galleryUrl),
         isShort: true,
       );
     } else if (galleryImagePageUrl != null) {
       snack(
         'galleryUrlDetected'.tr,
         '${'galleryUrlDetectedHint'.tr}: ${galleryImagePageUrl.url}',
-        onPressed: () {
-          if (!galleryImagePageUrl.isEH && !userSetting.hasLoggedIn()) {
-            showLoginToast();
-            return;
-          }
-          toRoute(
-            Routes.imagePage,
-            arguments: GalleryImagePageArgument(galleryImagePageUrl: galleryImagePageUrl),
-            offAllBefore: false,
-          );
-        },
+        onPressed: () => _openImagePage(galleryImagePageUrl),
         isShort: true,
       );
     }

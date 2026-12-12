@@ -74,6 +74,7 @@ import 'package:jhentai/src/setting/style_setting.dart';
 import 'package:jhentai/src/setting/super_resolution_setting.dart';
 import 'package:jhentai/src/setting/user_setting.dart';
 import 'package:jhentai/src/setting/sync_setting.dart';
+import 'package:jhentai/src/utils/launch_arguments.dart';
 import 'package:jhentai/src/widget/app_manager.dart';
 import 'package:jhentai/src/l18n/locale_text.dart';
 import 'package:jhentai/src/routes/getx_router_observer.dart';
@@ -154,6 +155,8 @@ List<JHLifeCircleBean> lifeCircleBeans = [
 ];
 
 void main(List<String> args) async {
+  launchArguments = args;
+
   if (GetPlatform.isDesktop && runWebViewTitleBarWidget(args)) {
     return;
   }
