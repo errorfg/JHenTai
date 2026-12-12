@@ -28,6 +28,7 @@ class TagSetsLogic extends GetxController with Scroll2TopLogicMixin {
   static const String tagSetId = 'tagSetId';
   static const String tagId = 'tagId';
   static const String searchId = 'searchId';
+  static const String selectionId = 'selectionId';
 
   final TagSetsState state = TagSetsState();
 
@@ -46,12 +47,31 @@ class TagSetsLogic extends GetxController with Scroll2TopLogicMixin {
     super.onClose();
   }
 
+  TagSetSummary? get currentTagSetSummary =>
+      state.tagSets.firstWhereOrNull((TagSetSummary t) => t.number == state.currentTagSetNo);
+
+  int get creatorTagCount => state.tags.where((WatchedTag t) => t.isCreatorTag).length;
+
+  int get otherTagCount => state.tags.length - creatorTagCount;
+
   List<WatchedTag> get filteredTags {
+    Iterable<WatchedTag> list = state.tags;
+    switch (state.categoryFilter) {
+      case TagSetCategoryFilter.all:
+        break;
+      case TagSetCategoryFilter.creators:
+        list = list.where((WatchedTag t) => t.isCreatorTag);
+        break;
+      case TagSetCategoryFilter.other:
+        list = list.where((WatchedTag t) => !t.isCreatorTag);
+        break;
+    }
+
     if (state.searchKeyword.isEmpty) {
-      return state.tags;
+      return list.toList();
     }
     String keyword = state.searchKeyword.toLowerCase();
-    return state.tags.where((tag) => _matchTag(tag, keyword)).toList();
+    return list.where((tag) => _matchTag(tag, keyword)).toList();
   }
 
   /// Suggestions complete the keyword to a full tag name from the current tag set.
@@ -76,9 +96,19 @@ class TagSetsLogic extends GetxController with Scroll2TopLogicMixin {
     return tagData.translatedNamespace?.toLowerCase().contains(keyword) ?? false;
   }
 
+  void setCategoryFilter(TagSetCategoryFilter filter) {
+    if (state.categoryFilter == filter) {
+      return;
+    }
+    state.categoryFilter = filter;
+    updateSafely([bodyId, selectionId]);
+  }
+
   void enterSearchMode() {
+    state.selectionMode = false;
+    state.selectedTagIds.clear();
     state.searchMode = true;
-    updateSafely([searchId]);
+    updateSafely([searchId, selectionId, bodyId]);
   }
 
   void exitSearchMode() {
@@ -86,7 +116,7 @@ class TagSetsLogic extends GetxController with Scroll2TopLogicMixin {
     state.searchMode = false;
     state.searchKeyword = '';
     state.searchController.clear();
-    updateSafely([searchId, bodyId]);
+    updateSafely([searchId, tagSetId, bodyId]);
   }
 
   void updateSearchKeyword(String keyword) {
@@ -101,15 +131,72 @@ class TagSetsLogic extends GetxController with Scroll2TopLogicMixin {
     updateSearchKeyword(keyword);
   }
 
-  Future<void> getCurrentTagSet() async {
-    state.tagSets.clear();
-    state.tags.clear();
-    state.loadingState = LoadingState.loading;
-    updateSafely([tagSetId, bodyId]);
+  void enterSelectionMode({int? initialTagId}) {
+    if (state.searchMode) {
+      Get.focusScope?.unfocus();
+      state.searchMode = false;
+      state.searchKeyword = '';
+      state.searchController.clear();
+    }
+    state.selectionMode = true;
+    state.selectedTagIds.clear();
+    if (initialTagId != null) {
+      state.selectedTagIds.add(initialTagId);
+    }
+    updateSafely([searchId, titleId, selectionId, bodyId]);
+  }
 
-    ({List<({int number, String name})> tagSets, bool tagSetEnable, Color? tagSetBackgroundColor, List<WatchedTag> tags, String apikey}) pageInfo;
+  void exitSelectionMode() {
+    state.selectionMode = false;
+    state.selectedTagIds.clear();
+    updateSafely([searchId, titleId, selectionId, bodyId]);
+  }
+
+  void toggleSelectTag(int tagId) {
+    if (!state.selectedTagIds.remove(tagId)) {
+      state.selectedTagIds.add(tagId);
+    }
+    updateSafely([selectionId, '${TagSetsLogic.tagId}::$tagId']);
+  }
+
+  void selectAllFiltered() {
+    for (final WatchedTag tag in filteredTags) {
+      state.selectedTagIds.add(tag.tagId);
+    }
+    updateSafely([selectionId, bodyId]);
+  }
+
+  void clearSelection() {
+    state.selectedTagIds.clear();
+    updateSafely([selectionId, bodyId]);
+  }
+
+  void switchTagSet(int tagSetNo) {
+    if (state.currentTagSetNo == tagSetNo) {
+      return;
+    }
+    state.currentTagSetNo = tagSetNo;
+    state.searchMode = false;
+    state.searchKeyword = '';
+    state.searchController.clear();
+    state.selectionMode = false;
+    state.selectedTagIds.clear();
+    getCurrentTagSet();
+  }
+
+  Future<void> getCurrentTagSet() async {
+    state.tags.clear();
+    state.selectionMode = false;
+    state.selectedTagIds.clear();
+    state.loadingState = LoadingState.loading;
+    updateSafely([titleId, tagSetId, searchId, selectionId, bodyId]);
+
+    MyTagsPageInfo pageInfo;
     try {
-      pageInfo = await ehRequest.requestMyTagsPage(tagSetNo: state.currentTagSetNo, parser: EHSpiderParser.myTagsPage2TagSetNamesAndTagSetsAndApikey);
+      pageInfo = await ehRequest.requestMyTagsPage(
+        tagSetNo: state.currentTagSetNo,
+        parser: EHSpiderParser.myTagsPage2TagSetNamesAndTagSetsAndApikey,
+      );
     } on DioException catch (e) {
       log.error('getTagSetFailed'.tr, e.errorMsg);
       snack('getTagSetFailed'.tr, e.errorMsg ?? '', isShort: true);
@@ -130,57 +217,316 @@ class TagSetsLogic extends GetxController with Scroll2TopLogicMixin {
       return;
     }
 
+    state.currentTagSetNo = pageInfo.currentTagSetNo;
     state.currentTagSetEnable = pageInfo.tagSetEnable;
     state.currentTagSetBackgroundColor = pageInfo.tagSetBackgroundColor;
     state.tagSets = pageInfo.tagSets;
     state.tags = pageInfo.tags;
     state.apikey = pageInfo.apikey;
+    state.canCreate = pageInfo.canCreate;
+    state.canDelete = pageInfo.canDelete;
+
+    myTagsSetting.syncFromPageInfo(pageInfo);
 
     await _translateTagNamesIfNeeded();
 
     state.loadingState = LoadingState.success;
-    updateSafely([titleId, tagSetId, bodyId]);
+    updateSafely([titleId, tagSetId, searchId, selectionId, bodyId]);
   }
 
-  Future<void> handleUpdateTagSetColor(Color? newColor) async {
-    if (newColor == state.currentTagSetBackgroundColor) {
+  Future<void> handleCreateTagSet(String rawName) async {
+    final String name = rawName.trim();
+    if (name.isEmpty) {
       return;
     }
 
-    state.tagSets.clear();
-    state.tags.clear();
+    final Set<int> existingNos = state.tagSets.map((TagSetSummary s) => s.number).toSet();
+    state.loadingState = LoadingState.loading;
+    updateSafely([tagSetId, bodyId]);
+
+    int? createdNo;
+    try {
+      createdNo = await ehRequest.requestCreateTagSet(
+        name: name,
+        currentTagSetNo: state.currentTagSetNo,
+      );
+    } on DioException catch (e) {
+      log.error('createTagSetFailed'.tr, e.errorMsg);
+      snack('createTagSetFailed'.tr, e.errorMsg ?? '', isShort: true);
+      state.loadingState = LoadingState.success;
+      updateSafely([titleId, tagSetId, bodyId]);
+      return;
+    } on EHSiteException catch (e) {
+      log.error('createTagSetFailed'.tr, e.message);
+      snack('createTagSetFailed'.tr, e.message, isShort: true);
+      state.loadingState = LoadingState.success;
+      updateSafely([titleId, tagSetId, bodyId]);
+      return;
+    } catch (e) {
+      log.error('createTagSetFailed'.tr, e.toString());
+      snack('createTagSetFailed'.tr, e.toString(), isShort: true);
+      state.loadingState = LoadingState.success;
+      updateSafely([titleId, tagSetId, bodyId]);
+      return;
+    }
+
+    toast('createTagSetSuccess'.tr);
+    if (createdNo != null) {
+      state.currentTagSetNo = createdNo;
+      await getCurrentTagSet();
+    } else {
+      await getCurrentTagSet();
+      final TagSetSummary? added = state.tagSets.firstWhereOrNull((TagSetSummary s) => !existingNos.contains(s.number));
+      if (added != null && added.number != state.currentTagSetNo) {
+        state.currentTagSetNo = added.number;
+        await getCurrentTagSet();
+      }
+    }
+
+    myTagsSetting.refreshAllOnlineTagSets();
+  }
+
+  Future<void> handleRenameTagSet(int tagSetNo, String rawName) async {
+    final String name = rawName.trim();
+    if (name.isEmpty) {
+      return;
+    }
+
     state.loadingState = LoadingState.loading;
     updateSafely([tagSetId, bodyId]);
 
     try {
-      await ehRequest.requestUpdateTagSet(
-        tagSetNo: state.currentTagSetNo,
-        enable: true,
-        color: color2aRGBString(newColor),
-      );
+      await ehRequest.requestRenameTagSet(tagSetNo: tagSetNo, name: name);
     } on DioException catch (e) {
       log.error('updateTagSetFailed'.tr, e.errorMsg);
       snack('updateTagSetFailed'.tr, e.errorMsg ?? '', isShort: true);
-      state.loadingState = LoadingState.error;
+      state.loadingState = LoadingState.success;
       updateSafely([titleId, tagSetId, bodyId]);
       return;
     } on EHSiteException catch (e) {
       log.error('updateTagSetFailed'.tr, e.message);
       snack('updateTagSetFailed'.tr, e.message, isShort: true);
-      state.loadingState = LoadingState.error;
+      state.loadingState = LoadingState.success;
       updateSafely([titleId, tagSetId, bodyId]);
       return;
     } catch (e) {
       log.error('updateTagSetFailed'.tr, e.toString());
       snack('updateTagSetFailed'.tr, e.toString(), isShort: true);
-      state.loadingState = LoadingState.error;
+      state.loadingState = LoadingState.success;
       updateSafely([titleId, tagSetId, bodyId]);
       return;
     }
 
-    getCurrentTagSet();
-    
-    myTagsSetting.refreshOnlineTagSets(state.currentTagSetNo);
+    toast('success'.tr);
+    await getCurrentTagSet();
+    myTagsSetting.refreshOnlineTagSets(tagSetNo);
+  }
+
+  Future<void> handleToggleTagSetEnable(int tagSetNo, bool enable) async {
+    final Color? preservedColor =
+        tagSetNo == state.currentTagSetNo ? state.currentTagSetBackgroundColor : myTagsSetting.onlineTags[tagSetNo]?.tagSetBackGroundColor;
+
+    state.loadingState = LoadingState.loading;
+    updateSafely([tagSetId, bodyId]);
+
+    try {
+      await ehRequest.requestUpdateTagSet(
+        tagSetNo: tagSetNo,
+        enable: enable,
+        color: color2aRGBString(preservedColor),
+      );
+    } on DioException catch (e) {
+      log.error('updateTagSetFailed'.tr, e.errorMsg);
+      snack('updateTagSetFailed'.tr, e.errorMsg ?? '', isShort: true);
+      state.loadingState = LoadingState.success;
+      updateSafely([titleId, tagSetId, bodyId]);
+      return;
+    } on EHSiteException catch (e) {
+      log.error('updateTagSetFailed'.tr, e.message);
+      snack('updateTagSetFailed'.tr, e.message, isShort: true);
+      state.loadingState = LoadingState.success;
+      updateSafely([titleId, tagSetId, bodyId]);
+      return;
+    } catch (e) {
+      log.error('updateTagSetFailed'.tr, e.toString());
+      snack('updateTagSetFailed'.tr, e.toString(), isShort: true);
+      state.loadingState = LoadingState.success;
+      updateSafely([titleId, tagSetId, bodyId]);
+      return;
+    }
+
+    toast('success'.tr);
+    await getCurrentTagSet();
+    myTagsSetting.refreshOnlineTagSets(tagSetNo);
+  }
+
+  Future<void> handleUpdateTagSetColor(Color? newColor, {int? tagSetNo}) async {
+    final int targetNo = tagSetNo ?? state.currentTagSetNo;
+    final Color? oldColor =
+        targetNo == state.currentTagSetNo ? state.currentTagSetBackgroundColor : myTagsSetting.onlineTags[targetNo]?.tagSetBackGroundColor;
+    if (newColor == oldColor) {
+      return;
+    }
+
+    final bool preservedEnable =
+        targetNo == state.currentTagSetNo ? state.currentTagSetEnable : (myTagsSetting.onlineTags[targetNo]?.enable ?? true);
+
+    state.loadingState = LoadingState.loading;
+    updateSafely([tagSetId, bodyId]);
+
+    try {
+      await ehRequest.requestUpdateTagSet(
+        tagSetNo: targetNo,
+        enable: preservedEnable,
+        color: color2aRGBString(newColor),
+      );
+    } on DioException catch (e) {
+      log.error('updateTagSetFailed'.tr, e.errorMsg);
+      snack('updateTagSetFailed'.tr, e.errorMsg ?? '', isShort: true);
+      state.loadingState = LoadingState.success;
+      updateSafely([titleId, tagSetId, bodyId]);
+      return;
+    } on EHSiteException catch (e) {
+      log.error('updateTagSetFailed'.tr, e.message);
+      snack('updateTagSetFailed'.tr, e.message, isShort: true);
+      state.loadingState = LoadingState.success;
+      updateSafely([titleId, tagSetId, bodyId]);
+      return;
+    } catch (e) {
+      log.error('updateTagSetFailed'.tr, e.toString());
+      snack('updateTagSetFailed'.tr, e.toString(), isShort: true);
+      state.loadingState = LoadingState.success;
+      updateSafely([titleId, tagSetId, bodyId]);
+      return;
+    }
+
+    await getCurrentTagSet();
+    myTagsSetting.refreshOnlineTagSets(targetNo);
+  }
+
+  Future<void> handleDeleteTagSet(int tagSetNo) async {
+    state.loadingState = LoadingState.loading;
+    updateSafely([tagSetId, bodyId]);
+
+    try {
+      await ehRequest.requestDeleteTagSet(tagSetNo: tagSetNo);
+    } on DioException catch (e) {
+      log.error('deleteTagSetFailed'.tr, e.errorMsg);
+      snack('deleteTagSetFailed'.tr, e.errorMsg ?? '', isShort: true);
+      state.loadingState = LoadingState.success;
+      updateSafely([titleId, tagSetId, bodyId]);
+      return;
+    } on EHSiteException catch (e) {
+      log.error('deleteTagSetFailed'.tr, e.message);
+      snack('deleteTagSetFailed'.tr, e.message, isShort: true);
+      state.loadingState = LoadingState.success;
+      updateSafely([titleId, tagSetId, bodyId]);
+      return;
+    } catch (e) {
+      log.error('deleteTagSetFailed'.tr, e.toString());
+      snack('deleteTagSetFailed'.tr, e.toString(), isShort: true);
+      state.loadingState = LoadingState.success;
+      updateSafely([titleId, tagSetId, bodyId]);
+      return;
+    }
+
+    toast('deleteTagSetSuccess'.tr);
+    if (tagSetNo == state.currentTagSetNo) {
+      final TagSetSummary? fallback = state.tagSets.firstWhereOrNull((TagSetSummary s) => s.number != tagSetNo);
+      state.currentTagSetNo = fallback?.number ?? MyTagsSetting.defaultTagSetNo;
+    }
+    await getCurrentTagSet();
+    myTagsSetting.refreshAllOnlineTagSets();
+  }
+
+  Future<void> handleMoveTags(List<int> tagIds, int targetTagSetNo) async {
+    if (tagIds.isEmpty || targetTagSetNo == state.currentTagSetNo) {
+      return;
+    }
+
+    final TagSetSummary? targetSummary = state.tagSets.firstWhereOrNull((TagSetSummary s) => s.number == targetTagSetNo);
+    final int? remaining = myTagsSetting.onlineTags[targetTagSetNo]?.remaining ?? targetSummary?.remaining;
+    if (remaining != null && tagIds.length > remaining) {
+      toast('tagSetCapacityExceeded'.trParams(<String, String>{'remaining': '$remaining'}));
+      return;
+    }
+
+    final int fromTagSetNo = state.currentTagSetNo;
+    state.loadingState = LoadingState.loading;
+    updateSafely([tagSetId, selectionId, bodyId]);
+
+    try {
+      await ehRequest.requestMassUpdateWatchedTags(
+        watchedTagIds: tagIds,
+        fromTagSetNo: fromTagSetNo,
+        targetTagSetNo: targetTagSetNo,
+      );
+    } on DioException catch (e) {
+      log.error('moveTagsFailed'.tr, e.errorMsg);
+      snack('moveTagsFailed'.tr, e.errorMsg ?? '', isShort: true);
+      state.loadingState = LoadingState.success;
+      updateSafely([titleId, tagSetId, selectionId, bodyId]);
+      return;
+    } on EHSiteException catch (e) {
+      log.error('moveTagsFailed'.tr, e.message);
+      snack('moveTagsFailed'.tr, e.message, isShort: true);
+      state.loadingState = LoadingState.success;
+      updateSafely([titleId, tagSetId, selectionId, bodyId]);
+      return;
+    } catch (e) {
+      log.error('moveTagsFailed'.tr, e.toString());
+      snack('moveTagsFailed'.tr, e.toString(), isShort: true);
+      state.loadingState = LoadingState.success;
+      updateSafely([titleId, tagSetId, selectionId, bodyId]);
+      return;
+    }
+
+    toast('moveTagsSuccess'.trParams(<String, String>{'count': '${tagIds.length}'}));
+    await getCurrentTagSet();
+    await Future.wait([
+      myTagsSetting.refreshOnlineTagSets(fromTagSetNo),
+      myTagsSetting.refreshOnlineTagSets(targetTagSetNo),
+    ]);
+  }
+
+  Future<void> handleBatchDeleteTags(List<int> tagIds) async {
+    if (tagIds.isEmpty) {
+      return;
+    }
+
+    final int fromTagSetNo = state.currentTagSetNo;
+    state.loadingState = LoadingState.loading;
+    updateSafely([tagSetId, selectionId, bodyId]);
+
+    try {
+      await ehRequest.requestMassUpdateWatchedTags(
+        watchedTagIds: tagIds,
+        fromTagSetNo: fromTagSetNo,
+        targetTagSetNo: 0,
+      );
+    } on DioException catch (e) {
+      log.error('deleteTagFailed'.tr, e.errorMsg);
+      snack('deleteTagFailed'.tr, e.errorMsg ?? '', isShort: true);
+      state.loadingState = LoadingState.success;
+      updateSafely([titleId, tagSetId, selectionId, bodyId]);
+      return;
+    } on EHSiteException catch (e) {
+      log.error('deleteTagFailed'.tr, e.message);
+      snack('deleteTagFailed'.tr, e.message, isShort: true);
+      state.loadingState = LoadingState.success;
+      updateSafely([titleId, tagSetId, selectionId, bodyId]);
+      return;
+    } catch (e) {
+      log.error('deleteTagFailed'.tr, e.toString());
+      snack('deleteTagFailed'.tr, e.toString(), isShort: true);
+      state.loadingState = LoadingState.success;
+      updateSafely([titleId, tagSetId, selectionId, bodyId]);
+      return;
+    }
+
+    toast('deleteTagSuccess'.tr);
+    await getCurrentTagSet();
+    myTagsSetting.refreshOnlineTagSets(fromTagSetNo);
   }
 
   /// Pack all edited fields (status / weight / color) into one API call.
@@ -224,9 +570,12 @@ class TagSetsLogic extends GetxController with Scroll2TopLogicMixin {
 
     toast('${'deleteTagSuccess'.tr}: ${state.tags[tagSetIndex].tagData.namespace}:${state.tags[tagSetIndex].tagData.key}');
     state.tags.removeAt(tagSetIndex);
+    state.tagSets = state.tagSets
+        .map((TagSetSummary s) => s.number == state.currentTagSetNo ? s.copyWith(count: state.tags.length) : s)
+        .toList();
 
     state.updateTagState = LoadingState.idle;
-    updateSafely([bodyId]);
+    updateSafely([titleId, bodyId]);
 
     myTagsSetting.refreshOnlineTagSets(state.currentTagSetNo);
   }
@@ -268,7 +617,9 @@ class TagSetsLogic extends GetxController with Scroll2TopLogicMixin {
     }
 
     int tagIndex = state.tags.indexWhere((element) => element.tagId == tag.tagId);
-    state.tags[tagIndex] = tag;
+    if (tagIndex != -1) {
+      state.tags[tagIndex] = tag;
+    }
     state.updateTagState = LoadingState.idle;
 
     toast('success'.tr);

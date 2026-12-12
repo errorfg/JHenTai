@@ -204,10 +204,14 @@ mixin EHTagVoteLogicMixin<T extends StatefulWidget> on State<T> implements Login
     final int? previousTagSetNo = findOnlineTag()?.tagSetNo;
 
     // The default tag set shortcut only applies to first-time adds; moving an
-    // already-categorized tag should always go through the selection dialog.
+    // already-categorized tag or hitting a full default set falls back to the picker.
     if (previousTagSetNo == null && preferenceSetting.enableDefaultTagSet.isTrue && userSetting.defaultTagSetNo.value != null) {
-      await doAddNewTagSet(userSetting.defaultTagSetNo.value!, watch);
-      return;
+      final int defaultNo = userSetting.defaultTagSetNo.value!;
+      if (!myTagsSetting.isTagSetFull(defaultNo)) {
+        await doAddNewTagSet(defaultNo, watch);
+        return;
+      }
+      toast('tagSetFullChooseAnother'.tr);
     }
 
     ({int tagSetNo, bool remember})? result = await Get.dialog(EHTagSetDialog(currentTagSetNo: previousTagSetNo));
@@ -231,7 +235,7 @@ mixin EHTagVoteLogicMixin<T extends StatefulWidget> on State<T> implements Login
   /// Follow/hide buttons open this editor instead when the tag is already in a
   /// tag set, so users can tweak status / weight / color right from the detail page.
   void showTagEditDialog({required int tagSetNo}) {
-    ({bool enable, Color? tagSetBackGroundColor, List<WatchedTag> tags})? tagSet = myTagsSetting.onlineTags[tagSetNo];
+    OnlineTagSet? tagSet = myTagsSetting.onlineTags[tagSetNo];
     if (tagSet == null) {
       return;
     }
@@ -244,13 +248,20 @@ mixin EHTagVoteLogicMixin<T extends StatefulWidget> on State<T> implements Login
     }
 
     bool useDialog = !styleSetting.isInMobileLayout;
+    final List<TagSetSummary> availableTagSets = myTagsSetting.sortedOnlineTagSets
+        .map((OnlineTagSet s) => TagSetSummary(number: s.number, name: s.name, count: s.count))
+        .toList();
 
     Widget dialog = EHTagEditDialog(
       tag: onlineTag,
       tagSetBackgroundColor: tagSet.tagSetBackGroundColor,
+      currentTagSetNo: tagSetNo,
+      availableTagSets: availableTagSets.length > 1 ? availableTagSets : null,
       isDialog: useDialog,
       onConfirm: (_, WatchedTag newTag) => doUpdateWatchedTag(newTag, tagSetNo: tagSetNo),
       onDelete: (WatchedTag _) => doDeleteWatchedTag(tagSetNo: tagSetNo, watch: onlineTag.watched),
+      onMoveTagSet: (WatchedTag movedTag, int targetTagSetNo) =>
+          doMoveWatchedTag(movedTag, fromTagSetNo: tagSetNo, targetTagSetNo: targetTagSetNo),
     );
 
     if (useDialog) {
@@ -265,6 +276,55 @@ mixin EHTagVoteLogicMixin<T extends StatefulWidget> on State<T> implements Login
         builder: (_) => SingleChildScrollView(child: dialog),
       );
     }
+  }
+
+  Future<void> doMoveWatchedTag(WatchedTag movedTag, {required int fromTagSetNo, required int targetTagSetNo}) async {
+    if (fromTagSetNo == targetTagSetNo) {
+      return;
+    }
+
+    log.info('Move watched tag: ${movedTag.tagData.namespace}:${movedTag.tagData.key}, $fromTagSetNo -> $targetTagSetNo');
+
+    setStateSafely(() {
+      addWatchedTagState = LoadingState.loading;
+      addHiddenTagState = LoadingState.loading;
+    });
+
+    try {
+      await ehRequest.requestMassUpdateWatchedTags(
+        watchedTagIds: <int>[movedTag.tagId],
+        fromTagSetNo: fromTagSetNo,
+        targetTagSetNo: targetTagSetNo,
+      );
+    } on DioException catch (e) {
+      log.error('moveTagsFailed'.tr, e.errorMsg);
+      toast('${'moveTagsFailed'.tr}: ${e.errorMsg}', isShort: false);
+      setStateSafely(() {
+        addWatchedTagState = LoadingState.idle;
+        addHiddenTagState = LoadingState.idle;
+      });
+      return;
+    } on EHSiteException catch (e) {
+      log.error('moveTagsFailed'.tr, e.message);
+      toast('${'moveTagsFailed'.tr}: ${e.message}', isShort: false);
+      setStateSafely(() {
+        addWatchedTagState = LoadingState.idle;
+        addHiddenTagState = LoadingState.idle;
+      });
+      return;
+    }
+
+    await Future.wait([
+      myTagsSetting.refreshOnlineTagSets(fromTagSetNo),
+      myTagsSetting.refreshOnlineTagSets(targetTagSetNo),
+    ]);
+
+    setStateSafely(() {
+      addWatchedTagState = LoadingState.idle;
+      addHiddenTagState = LoadingState.idle;
+    });
+
+    toast('moveTagsSuccess'.trParams(<String, String>{'count': '1'}));
   }
 
   /// Update a watched tag's status / weight / color, then refresh the local cache

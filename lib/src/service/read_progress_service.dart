@@ -187,10 +187,29 @@ class ReadProgressService extends GetxController
     };
   }
 
+  /// Clamps an already-stored progress entry for [url] to `[0, pageCount - 1]`
+  /// when the gallery's actual [pageCount] is smaller (e.g., when progress was
+  /// pre-mapped from an older version before the new version's page count was known).
+  Future<bool> clampProgressToPageCount({required GalleryUrl url, required int pageCount}) async {
+    if (pageCount <= 0) {
+      return false;
+    }
+    final ReadProgressEntry? entry = await getReadProgressEntryOf(url);
+    if (entry == null || entry.pageIndex < pageCount) {
+      return false;
+    }
+    await updateReadProgress(url.contentKey, pageCount - 1);
+    return true;
+  }
+
   /// Clear cache and notify all listeners to rebuild (e.g. after cloud sync)
   void clearCacheAndRefresh() {
+    final List<String> cachedKeys = _progressCache.keys.toList(growable: false);
     _progressCache.clear();
-    update();
+    if (cachedKeys.isNotEmpty) {
+      updateSafely(<Object>[for (final String key in cachedKeys) '$readProgressUpdateId::$key']);
+    }
+    updateSafely();
   }
 
   /// Reset read progress by writing the unread marker, and notify listeners

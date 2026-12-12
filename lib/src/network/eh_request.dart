@@ -1025,34 +1025,76 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
     return _parseResponse(response, parser);
   }
 
-  Future<T> requestDeleteWatchedTag<T>({
-    required int watchedTagId,
-    int tagSetNo = 1,
-    HtmlParser<T>? parser,
+  static String encodeMyTagsMassFormBody({
+    required int targetTagSetNo,
+    required List<int> tagIds,
+  }) {
+    final List<String> pairs = <String>[
+      'usertag_action=mass',
+      'tagname_new=',
+      'tagcolor_new=',
+      'usertag_target=${Uri.encodeQueryComponent('$targetTagSetNo')}',
+      'tagweight_new=10',
+      for (final int tagId in tagIds) '${Uri.encodeQueryComponent('modify_usertags[]')}=${Uri.encodeQueryComponent('$tagId')}',
+    ];
+    return pairs.join('&');
+  }
+
+  static int? parseRedirectTagSetNo(Headers headers) {
+    final String? location = headers.value(HttpHeaders.locationHeader);
+    if (location == null || location.isEmpty) {
+      return null;
+    }
+    final RegExpMatch? match = RegExp(r'[?&]tagset=(\d+)').firstMatch(location);
+    return match == null ? null : int.tryParse(match.group(1)!);
+  }
+
+  Future<Response> _postMyTagsForm({
+    required int tagSetNo,
+    required Object data,
   }) async {
-    Response response;
     try {
-      response = await _postWithErrorHandler(
+      return await _postWithErrorHandler(
         EHConsts.EMyTags,
         options: Options(contentType: Headers.formUrlEncodedContentType),
         queryParameters: {'tagset': tagSetNo},
-        data: {
-          'usertag_action': 'mass',
-          'tagname_new': '',
-          'tagcolor_new': '',
-          'usertag_target': 0,
-          'tagweight_new': 10,
-          'modify_usertags[]': watchedTagId,
-        },
+        data: data,
       );
     } on DioException catch (e) {
       if (e.response?.statusCode != 302) {
         rethrow;
       }
-      response = e.response!;
+      return e.response!;
     }
+  }
 
+  Future<T> requestMassUpdateWatchedTags<T>({
+    required List<int> watchedTagIds,
+    required int fromTagSetNo,
+    required int targetTagSetNo,
+    HtmlParser<T>? parser,
+  }) async {
+    Response response = await _postMyTagsForm(
+      tagSetNo: fromTagSetNo,
+      data: encodeMyTagsMassFormBody(
+        targetTagSetNo: targetTagSetNo,
+        tagIds: watchedTagIds,
+      ),
+    );
     return _parseResponse(response, parser);
+  }
+
+  Future<T> requestDeleteWatchedTag<T>({
+    required int watchedTagId,
+    int tagSetNo = 1,
+    HtmlParser<T>? parser,
+  }) async {
+    return requestMassUpdateWatchedTags(
+      watchedTagIds: <int>[watchedTagId],
+      fromTagSetNo: tagSetNo,
+      targetTagSetNo: 0,
+      parser: parser,
+    );
   }
 
   Future<T> requestUpdateTagSet<T>({
@@ -1061,27 +1103,56 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
     required String? color,
     HtmlParser<T>? parser,
   }) async {
-    Response response;
-    try {
-      response = await _postWithErrorHandler(
-        EHConsts.EMyTags,
-        options: Options(contentType: Headers.formUrlEncodedContentType),
-        queryParameters: {'tagset': tagSetNo},
-        data: {
-          'tagset_action': 'update',
-          'tagset_name': '',
-          if (enable) 'tagset_enable': 'on',
-          'tagset_color': color ?? '',
-        },
-      );
-    } on DioException catch (e) {
-      if (e.response?.statusCode != 302) {
-        rethrow;
-      }
-      response = e.response!;
-    }
+    Response response = await _postMyTagsForm(
+      tagSetNo: tagSetNo,
+      data: {
+        'tagset_action': 'update',
+        'tagset_name': '',
+        if (enable) 'tagset_enable': 'on',
+        'tagset_color': color ?? '',
+      },
+    );
 
     return _parseResponse(response, parser);
+  }
+
+  Future<int?> requestCreateTagSet({
+    required String name,
+    int currentTagSetNo = 1,
+  }) async {
+    Response response = await _postMyTagsForm(
+      tagSetNo: currentTagSetNo,
+      data: {
+        'tagset_action': 'create',
+        'tagset_name': name,
+      },
+    );
+    return parseRedirectTagSetNo(response.headers);
+  }
+
+  Future<void> requestRenameTagSet({
+    required int tagSetNo,
+    required String name,
+  }) async {
+    await _postMyTagsForm(
+      tagSetNo: tagSetNo,
+      data: {
+        'tagset_action': 'rename',
+        'tagset_name': name,
+      },
+    );
+  }
+
+  Future<void> requestDeleteTagSet({
+    required int tagSetNo,
+  }) async {
+    await _postMyTagsForm(
+      tagSetNo: tagSetNo,
+      data: {
+        'tagset_action': 'delete',
+        'tagset_name': '',
+      },
+    );
   }
 
   Future<T> requestUpdateWatchedTag<T>({
