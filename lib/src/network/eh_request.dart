@@ -69,6 +69,10 @@ EHRequest ehRequest = EHRequest();
 
 class EHRequest with JHLifeCircleBeanErrorCatch implements JHLifeCircleBean {
   late final Dio _dio;
+
+  /// Lets a test answer the requests itself.
+  @visibleForTesting
+  void useDioForTest(Dio dio) => _dio = dio;
   late final EHCookieManager _cookieManager;
   late final EHCacheManager _cacheManager;
   late final EHIpProvider _ehIpProvider;
@@ -1278,6 +1282,12 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
     );
   }
 
+  /// The site's own pages submit these forms URL-encoded, and since October
+  /// 2026 it answers 403 to the same fields sent as multipart. A map without
+  /// a content type would go out as JSON, which the site does not read.
+  static Options get _siteFormOptions =>
+      Options(contentType: Headers.formUrlEncodedContentType);
+
   Future<T> requestUnlockArchive<T>({
     required String url,
     required bool isOriginal,
@@ -1286,12 +1296,13 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
   }) async {
     Response response = await _postWithErrorHandler(
       url,
-      data: FormData.fromMap({
+      data: {
         'dltype': isOriginal ? 'org' : 'res',
         'dlcheck': isOriginal
             ? 'Download Original Archive'
             : 'Download Resample Archive',
-      }),
+      },
+      options: _siteFormOptions,
       cancelToken: cancelToken,
     );
 
@@ -1306,7 +1317,8 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
     Response response = await _postWithErrorHandler(
       url,
       cancelToken: cancelToken,
-      data: FormData.fromMap({'invalidate_sessions': 1}),
+      data: {'invalidate_sessions': 1},
+      options: _siteFormOptions,
     );
 
     return _parseResponse(response, parser);
@@ -1319,7 +1331,8 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
   }) async {
     Response response = await _postWithErrorHandler(
       url,
-      data: FormData.fromMap({'hathdl_xres': resolution}),
+      data: {'hathdl_xres': resolution},
+      options: _siteFormOptions,
     );
 
     return _parseResponse(response, parser);
@@ -1340,7 +1353,8 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
   Future<T> requestResetImageLimit<T>({HtmlParser<T>? parser}) async {
     Response response = await _postWithErrorHandler(
       EHConsts.EHome,
-      data: FormData.fromMap({'reset_imagelimit': 'Reset Limit'}),
+      data: {'reset_imagelimit': 'Reset Quota'},
+      options: _siteFormOptions,
     );
 
     return _parseResponse(response, parser);
