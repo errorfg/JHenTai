@@ -35,6 +35,7 @@ import 'package:jhentai/src/pages/read/read_page_logic.dart';
 import 'package:jhentai/src/service/jm_reading_service.dart';
 import 'package:jhentai/src/model/series.dart';
 import 'package:jhentai/src/network/tachi/tachi_source.dart';
+import 'package:jhentai/src/network/wnacg_series.dart';
 import 'package:jhentai/src/service/tachi/tachi_favorite_service.dart';
 import 'package:jhentai/src/service/read_progress_service.dart';
 import 'package:jhentai/src/service/sync_service.dart';
@@ -160,13 +161,16 @@ class DetailsPageLogic extends GetxController
   /// Likewise a Tachiyomi manga, which opens on the chapter to read.
   GalleryUrl? _tachiEntry;
 
-  /// The source of a JM or Tachiyomi gallery: chapters of series.
+  /// The source of a JM or Tachiyomi gallery: chapters of series. So is a
+  /// wnacg gallery reached from a collection that lists it; any other is a
+  /// gallery of its own.
   SeriesSource? get _seriesSource => _seriesSourceOf(state.galleryUrl);
 
   static SeriesSource? _seriesSourceOf(GalleryUrl url) => switch (url.source.kind) {
         SourceKind.jm => ehRequest.jmSource,
         SourceKind.tachiyomi => ehRequest.tachiSource,
-        SourceKind.ehentai || SourceKind.nhentai || SourceKind.wnacg => null,
+        SourceKind.wnacg => ehRequest.wnacgSeries.isChapter(url) ? ehRequest.wnacgSeries : null,
+        SourceKind.ehentai || SourceKind.nhentai => null,
       };
 
   /// Reading state of the chapters of this page's series.
@@ -288,6 +292,12 @@ class DetailsPageLogic extends GetxController
           : await _getDetailsWithRedirectAndFallback(
               useCache: useCacheIfAvailable,
             );
+      if (state.galleryUrl.isWN) {
+        detailPageInfo = await _openWnacgCollection(
+          detailPageInfo,
+          useCache: useCacheIfAvailable,
+        );
+      }
     } on DioException catch (e) {
       log.error('Get Gallery Detail Failed', e.errorMsg, e.stackTrace);
       snack('getGalleryDetailFailed'.tr, e.errorMsg ?? '', isShort: true);
@@ -1091,13 +1101,26 @@ class DetailsPageLogic extends GetxController
     );
   }
 
-  /// A Tachiyomi manga is one favorite, whichever chapter is open.
-  int get _localFavoriteGid => state.galleryUrl.isTachi ? state.galleryUrl.tachiMangaUrl.gid : state.galleryUrl.gid;
+  /// A Tachiyomi manga is one favorite, whichever chapter is open; so is a
+  /// wnacg collection.
+  int get _localFavoriteGid {
+    if (state.galleryUrl.isTachi) {
+      return state.galleryUrl.tachiMangaUrl.gid;
+    }
+    final SeriesBundle? bundle = state.seriesBundle;
+    if (bundle is WnacgChapterBundle && bundle.isMultiChapter) {
+      return bundle.seriesUrl.gid;
+    }
+    return state.galleryUrl.gid;
+  }
 
   Gallery? _getLocalFavoriteGallerySnapshot() {
     final SeriesBundle? bundle = state.seriesBundle;
     if (bundle is TachiChapterBundle) {
       return ehRequest.tachiSource.galleryOf(bundle.source, bundle.entry.manga);
+    }
+    if (bundle is WnacgChapterBundle && bundle.isMultiChapter) {
+      return ehRequest.wnacgCollectionGallery(bundle.seriesId);
     }
     if (state.gallery != null) {
       return state.gallery;
@@ -2089,7 +2112,7 @@ class DetailsPageLogic extends GetxController
     GalleryUrl url = chapter.galleryUrl;
     SeriesSource source = _seriesSourceOf(url)!;
     List<GalleryImage?>? downloaded = galleryDownloadService
-        .galleryDownloadInfos[url.gid]
+        .galleryDownloadInfos[url.storageGid]
         ?.images
         .map(
           (GalleryImage? image) =>
@@ -2171,7 +2194,7 @@ class DetailsPageLogic extends GetxController
     List<int> pending = [
       for (int i = 0; i < current.chapters.length; i++)
         if (chapterIds.contains(current.chapters[i].id) &&
-            !galleryDownloadService.containGallery(current.chapters[i].url.gid))
+            !galleryDownloadService.containGallery(current.chapters[i].url.storageGid))
           i,
     ];
     if (pending.isEmpty) {
@@ -2194,12 +2217,12 @@ class DetailsPageLogic extends GetxController
         failed++;
         continue;
       }
-      if (galleryDownloadService.containGallery(url.gid)) {
+      if (galleryDownloadService.containGallery(url.storageGid)) {
         continue;
       }
       await galleryDownloadService.downloadGallery(
         GalleryDownloadedData(
-          gid: url.gid,
+          gid: url.storageGid,
           token: url.token,
           title: source.chapterTitle(current, index),
           category: state.galleryDetails?.category ?? 'Manga',
@@ -2392,6 +2415,33 @@ class DetailsPageLogic extends GetxController
     }
     _jmEntryId = null;
     return details;
+  }
+
+  /// A wnacg collection has no pages of its own, only chapters that are
+  /// galleries: the page moves on to the chapter to continue with (see
+  /// [SeriesReadingService.resumeChapter]), as for a Tachiyomi manga. A
+  /// gallery of its own comes back as it is.
+  Future<({GalleryDetail galleryDetails, String apikey})> _openWnacgCollection(
+    ({GalleryDetail galleryDetails, String apikey}) details, {
+    bool useCache = true,
+  }) async {
+    // From the cache the detail request just filled.
+    final WnacgCollection? collection = await ehRequest.wnacgCollection(state.galleryUrl.gid);
+    if (collection == null) {
+      return details;
+    }
+
+    await syncService
+        .syncReadProgress()
+        .then<void>((_) {}, onError: (Object _) {})
+        .timeout(const Duration(seconds: 5), onTimeout: () {});
+    final List<int> ids = collection.chapters.map((WnacgChapterRef c) => c.aid).toList();
+    final int target = SeriesReadingService.resumeChapter(
+      ids,
+      await wnacgReadingService.progressOf(ids),
+    );
+    state.galleryUrl = wnacgGalleryUrl(target);
+    return _getDetailsWithRedirectAndFallback(useCache: useCache);
   }
 
   /// Details of a Tachiyomi manga opened from a list, the history or the

@@ -102,7 +102,7 @@ class EHGalleryWaterFlowCard extends StatelessWidget {
                 const Expanded(child: SizedBox()),
                 if (downloaded) _buildDownloadIcon().marginOnly(right: 2),
                 if (gallery.isFavorite) _buildFavoriteIcon().marginOnly(right: 2),
-                if (gallery.pageCount != null) _buildPageCount(),
+                if (gallery.pageCount != null) _buildPageCount() else if (gallery.chapterCount != null) _buildChapterCount(),
               ],
             ),
           ],
@@ -128,7 +128,7 @@ class EHGalleryWaterFlowCard extends StatelessWidget {
                 if (gallery.isFavorite) _buildFavoriteIcon().marginOnly(left: 2),
                 _buildCategory().marginOnly(left: 4, right: 4),
                 if (gallery.language != null) _buildLanguage().marginOnly(right: 2),
-                if (gallery.pageCount != null) _buildPageCount(),
+                if (gallery.pageCount != null) _buildPageCount() else if (gallery.chapterCount != null) _buildChapterCount(),
               ],
             ),
             _buildTitle().marginOnly(top: 4, left: 2),
@@ -190,6 +190,12 @@ class EHGalleryWaterFlowCard extends StatelessWidget {
   Widget _buildFavoriteIcon() => Icon(Icons.favorite, size: 10, color: UIConfig.favoriteTagColor[gallery.favoriteTagIndex!]);
 
   Widget _buildPageCount() => Text(gallery.pageCount.toString() + 'P', style: const TextStyle(fontSize: 9));
+
+  /// Of a wnacg collection, in place of the pages it does not have.
+  Widget _buildChapterCount() => Text(
+        'chapterCountShort'.trParams(<String, String>{'count': gallery.chapterCount.toString()}),
+        style: const TextStyle(fontSize: 9),
+      );
 
   Widget _buildLanguage() => Text(LocaleConsts.language2Abbreviation[gallery.language] ?? '', style: const TextStyle(fontSize: 9));
 

@@ -1152,6 +1152,7 @@ Example 2: Block comments with a score not exceeding 10————Comment Score
       'noNextBook': 'Este é o último livro',
       'noPreviousBook': 'Este é o primeiro livro',
       'chapters': 'Capítulos',
+      'chapterCountShort': '@count cap.',
       'markAsRead': 'Marcar como lido',
       'markAsUnread': 'Marcar como não lido',
       'markPreviousChaptersRead': 'Marcar capítulos anteriores como lidos',

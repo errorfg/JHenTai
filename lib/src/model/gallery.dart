@@ -13,6 +13,10 @@ class Gallery {
   /// null when in Minimal mode / Favorite tab
   int? pageCount;
 
+  /// Chapters of a wnacg collection, which has no pages of its own; null for
+  /// anything else.
+  int? chapterCount;
+
   double rating;
 
   /// unavailable when in ranklist page
@@ -47,6 +51,7 @@ class Gallery {
     required this.category,
     required this.cover,
     this.pageCount,
+    this.chapterCount,
     required this.rating,
     required this.hasRated,
     this.favoriteTagIndex,
@@ -68,6 +73,7 @@ class Gallery {
       'category': category,
       'cover': cover.toJson(),
       'pageCount': pageCount,
+      if (chapterCount != null) 'chapterCount': chapterCount,
       'rating': rating,
       'hasRated': hasRated,
       'isFavorite': isFavorite,
@@ -90,6 +96,7 @@ class Gallery {
       category: map['category'],
       cover: GalleryImage.fromJson(map['cover']),
       pageCount: map['pageCount'],
+      chapterCount: map['chapterCount'],
       rating: map['rating'],
       hasRated: map['hasRated'],
       favoriteTagIndex: map['favoriteTagIndex'],
@@ -121,6 +128,7 @@ class Gallery {
     String? category,
     GalleryImage? cover,
     int? pageCount,
+    int? chapterCount,
     double? rating,
     bool? hasRated,
     int? favoriteTagIndex,
@@ -139,6 +147,7 @@ class Gallery {
       category: category ?? this.category,
       cover: cover ?? this.cover,
       pageCount: pageCount ?? this.pageCount,
+      chapterCount: chapterCount ?? this.chapterCount,
       rating: rating ?? this.rating,
       hasRated: hasRated ?? this.hasRated,
       favoriteTagIndex: favoriteTagIndex ?? this.favoriteTagIndex,

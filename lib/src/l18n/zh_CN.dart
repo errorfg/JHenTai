@@ -1207,6 +1207,7 @@ favnote：匹配收藏备注
       'noNextBook': '已是最后一本',
       'noPreviousBook': '已是第一本',
       'chapters': '章节',
+      'chapterCountShort': '@count 话',
       'markAsRead': '标记为已读',
       'markAsUnread': '标记为未读',
       'markPreviousChaptersRead': '将之前的章节标记为已读',
